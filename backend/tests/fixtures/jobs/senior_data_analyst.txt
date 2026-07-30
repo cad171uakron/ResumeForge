@@ -1,0 +1,24 @@
+Senior Data Analyst
+Company: Acme Analytics
+
+We are seeking a Senior Data Analyst to partner with operations leaders and improve recurring reporting.
+
+Required qualifications:
+- 3+ years of professional data analysis experience.
+- Advanced SQL and experience working with PostgreSQL.
+- Experience building dashboards in Tableau.
+- Strong written and verbal communication skills.
+
+Preferred qualifications:
+- Python automation experience.
+- Experience with dbt or a similar transformation framework.
+- Bachelor's degree in Information Systems, Computer Science, Statistics, or a related field.
+
+Responsibilities:
+- Build and maintain reliable SQL reporting workflows.
+- Develop Tableau dashboards for operational metrics.
+- Automate data-quality checks.
+- Present clear recommendations to operations and finance stakeholders.
+- Partner with data engineering on documented data models.
+
+SQL expertise and stakeholder communication are essential to success in this role. The successful candidate will use SQL daily.

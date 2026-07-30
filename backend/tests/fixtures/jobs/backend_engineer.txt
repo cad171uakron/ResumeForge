@@ -1,0 +1,20 @@
+Backend Engineer
+Company: Lumen Systems
+
+Required qualifications:
+- Five years of backend software engineering experience.
+- Production experience with Go, Kubernetes, and AWS.
+- Experience designing distributed systems and public APIs.
+- Bachelor's degree in Computer Science or equivalent experience.
+
+Preferred qualifications:
+- Terraform and Kafka.
+- Experience mentoring software engineers.
+
+Responsibilities:
+- Build highly available Go services.
+- Operate containerized workloads in Kubernetes.
+- Design event-driven integrations using Kafka.
+- Participate in an on-call rotation.
+
+Go and Kubernetes are required and will be used every day.

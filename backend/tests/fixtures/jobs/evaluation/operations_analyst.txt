@@ -1,0 +1,15 @@
+Operations Analyst
+Company: Granite Peak Distribution (synthetic)
+
+Responsibilities:
+- Analyze service-level, backlog, and shipment performance.
+- Maintain Excel scorecards and reconcile monthly operations data.
+- Build Tableau dashboards and present KPI findings to operations leaders.
+
+Required qualifications:
+- Proficiency in Excel, SQL, Tableau, and data analysis.
+- Strong communication, attention to detail, and stakeholder management.
+- 2+ years of experience in operations analytics.
+
+Preferred qualifications:
+- Experience with Python.

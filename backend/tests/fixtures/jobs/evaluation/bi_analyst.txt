@@ -1,0 +1,15 @@
+BI Analyst
+Company: Copperline Manufacturing (synthetic)
+
+Responsibilities:
+- Develop dashboards that communicate operational and financial performance.
+- Translate stakeholder needs into KPI definitions and reporting solutions.
+- Validate reporting data and document metric definitions.
+
+Required qualifications:
+- Advanced Power BI and DAX skills.
+- Proficiency in SQL and data visualization.
+- Strong stakeholder management and communication skills.
+
+Preferred qualifications:
+- Experience with Tableau.

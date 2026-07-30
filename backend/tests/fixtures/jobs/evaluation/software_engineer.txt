@@ -1,0 +1,15 @@
+Software Engineer
+Company: Lattice Harbor Labs (synthetic)
+
+Responsibilities:
+- Develop Python services and RESTful APIs for internal products.
+- Write unit tests and participate in Agile code reviews.
+- Maintain continuous integration and delivery workflows.
+
+Required qualifications:
+- Proficiency in Python, Git, REST APIs, and software testing.
+- Experience with Docker and CI/CD.
+- Strong collaboration and problem-solving skills.
+
+Preferred qualifications:
+- Familiarity with JavaScript.

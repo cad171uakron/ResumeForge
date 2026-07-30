@@ -1,0 +1,41 @@
+{
+  "filename": "jordan_lee_resume.docx",
+  "sections": [
+    {
+      "heading": "Contact Information",
+      "paragraphs": [
+        "Jordan Lee",
+        "jordan.lee@example.test | (555) 010-2020 | Columbus, OH"
+      ]
+    },
+    {
+      "heading": "Summary",
+      "paragraphs": [
+        "Customer support specialist experienced in ticket triage, knowledge-base maintenance, and cross-team communication."
+      ]
+    },
+    {
+      "heading": "Core Skills",
+      "paragraphs": [
+        "Zendesk, customer support, ticket triage, knowledge-base articles, Google Workspace"
+      ]
+    },
+    {
+      "heading": "Professional Experience",
+      "paragraphs": [
+        "Customer Support Specialist | Harbor Software | Columbus, OH | March 2021 - Present",
+        "Performed customer support ticket triage in Zendesk and escalated reproducible defects to engineering.",
+        "Rewrote 24 knowledge-base articles after product releases.",
+        "Coordinated weekly issue reviews with product and engineering.",
+        "Client Services Assistant | Cedar Office Supply | Columbus, OH | July 2018 - February 2021",
+        "Answered account questions and tracked order issues in a shared Google Workspace spreadsheet."
+      ]
+    },
+    {
+      "heading": "Education",
+      "paragraphs": [
+        "Associate of Applied Science in Business Administration | Central Community College | 2018"
+      ]
+    }
+  ]
+}

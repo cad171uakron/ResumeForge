@@ -1,0 +1,15 @@
+IT Systems Analyst
+Company: Maple Junction Utilities (synthetic)
+
+Responsibilities:
+- Gather business requirements and document system workflows.
+- Analyze incidents and coordinate changes with technical stakeholders.
+- Create SQL reports for system operations.
+
+Required qualifications:
+- Experience with SQL, Windows, Active Directory, Microsoft 365, and Jira.
+- Strong stakeholder management, communication, and problem-solving skills.
+- 2 years of experience in a systems analyst or related role.
+
+Preferred qualifications:
+- Familiarity with PowerShell.

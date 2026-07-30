@@ -1,0 +1,16 @@
+Data Analyst
+Company: Brightfield Transit (synthetic)
+
+Responsibilities:
+- Analyze operational data and communicate findings to business partners.
+- Build Tableau dashboards that visualize service-level KPIs.
+- Write SQL queries and use Python for repeatable data-quality analysis.
+
+Required qualifications:
+- 2+ years of experience in data analysis.
+- Proficiency in SQL, Python, Tableau, and Excel.
+- Bachelor's degree in information systems, analytics, or a related field.
+- Strong communication and attention to detail.
+
+Preferred qualifications:
+- Experience with PostgreSQL.

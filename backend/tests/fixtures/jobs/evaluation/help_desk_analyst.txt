@@ -1,0 +1,15 @@
+Help Desk Analyst
+Company: Cedar Ridge Health (synthetic)
+
+Responsibilities:
+- Provide service desk support and triage end-user incidents.
+- Troubleshoot Windows and Microsoft 365 access issues.
+- Document resolutions and ticket status in ServiceNow.
+
+Required qualifications:
+- 1+ years of technical support experience.
+- Experience with Active Directory, Windows, and Microsoft 365.
+- Strong communication and problem-solving skills.
+
+Preferred qualifications:
+- Familiarity with PowerShell.

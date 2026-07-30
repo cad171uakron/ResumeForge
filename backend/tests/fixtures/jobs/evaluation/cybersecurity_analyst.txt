@@ -1,0 +1,15 @@
+Cybersecurity Analyst
+Company: Fairway Community Bank (synthetic)
+
+Responsibilities:
+- Monitor security events and investigate potential incidents.
+- Perform vulnerability assessments and document remediation plans.
+- Support identity and access reviews for Windows and Linux systems.
+
+Required qualifications:
+- Experience with SIEM monitoring, incident response, and network security.
+- Knowledge of Windows, Linux, Active Directory, and PowerShell.
+- Strong attention to detail and problem-solving skills.
+
+Preferred qualifications:
+- Security+ certification.

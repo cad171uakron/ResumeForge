@@ -1,0 +1,15 @@
+Junior Data Engineer
+Company: Northstar Civic Data (synthetic)
+
+Responsibilities:
+- Build and monitor ETL data pipelines.
+- Implement automated data-quality checks in Python.
+- Transform operational data for analytics consumers.
+
+Required qualifications:
+- Experience with Python, SQL, PostgreSQL, and pandas.
+- Knowledge of ETL and relational data modeling.
+- Strong problem-solving and collaboration skills.
+
+Preferred qualifications:
+- Exposure to AWS and Docker.

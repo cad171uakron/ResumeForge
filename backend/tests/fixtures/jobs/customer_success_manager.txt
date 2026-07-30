@@ -1,0 +1,22 @@
+Customer Success Manager
+Company: Willow CRM
+
+The Customer Success Manager owns a portfolio of software customers and helps them adopt new product capabilities.
+
+Required qualifications:
+- Four years of customer-facing SaaS experience.
+- Experience leading customer onboarding and quarterly business reviews.
+- Strong presentation and relationship-management skills.
+- Experience using Salesforce.
+
+Preferred qualifications:
+- Zendesk experience.
+- Experience writing customer-facing enablement content.
+
+Responsibilities:
+- Lead onboarding for new customer accounts.
+- Track account health and renewal risk in Salesforce.
+- Run quarterly business reviews with senior customer stakeholders.
+- Coordinate product feedback with support and engineering.
+
+Customer onboarding and renewal risk management are the most important parts of this role.

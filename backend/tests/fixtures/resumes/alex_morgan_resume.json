@@ -1,0 +1,51 @@
+{
+  "filename": "alex_morgan_resume.docx",
+  "sections": [
+    {
+      "heading": "Contact",
+      "paragraphs": [
+        "Alex Morgan",
+        "alex.morgan@example.test | (555) 010-2001 | Raleigh, NC",
+        "linkedin.com/in/alex-morgan-example"
+      ]
+    },
+    {
+      "heading": "Professional Summary",
+      "paragraphs": [
+        "Data analyst with experience building SQL reporting workflows and Python data-quality checks for operations teams."
+      ]
+    },
+    {
+      "heading": "Skills",
+      "paragraphs": [
+        "SQL, Python, Tableau, Excel, PostgreSQL, data-quality checks, stakeholder communication"
+      ]
+    },
+    {
+      "heading": "Experience",
+      "paragraphs": [
+        "Data Analyst | Northwind Services | Raleigh, NC | January 2022 - Present",
+        "Built PostgreSQL and SQL reporting workflows used by 18 operations managers.",
+        "Automated weekly data-quality checks in Python, reducing manual review time by 6 hours per week.",
+        "Created Tableau dashboards for service-level and backlog trends.",
+        "Presented findings through stakeholder communication with operations and finance teams.",
+        "Operations Reporting Associate | Blue Oak Logistics | Durham, NC | June 2019 - December 2021",
+        "Maintained Excel scorecards and reconciled monthly shipment data.",
+        "Documented reporting definitions with warehouse supervisors."
+      ]
+    },
+    {
+      "heading": "Education",
+      "paragraphs": [
+        "Bachelor of Science in Information Systems | Piedmont State University | 2019"
+      ]
+    },
+    {
+      "heading": "Projects",
+      "paragraphs": [
+        "Inventory Forecasting Project",
+        "Developed a Python forecasting prototype using pandas and documented assumptions in a project README."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "renderer": "Microsoft Word",
+  "renderer_version": "16.0",
+  "audited_at": "2026-07-30T00:00:00Z",
+  "roles": {
+    "help-desk-analyst": {
+      "page_count": 1,
+      "pdf_generated": true,
+      "passed": true,
+      "checks": {
+        "text_overflow": false,
+        "spacing_issue": false,
+        "broken_heading": false,
+        "misaligned_dates": false,
+        "font_substitution": false,
+        "poor_bullet_wrapping": false
+      },
+      "notes": []
+    }
+  }
+}

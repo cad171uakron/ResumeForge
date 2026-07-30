@@ -1,0 +1,15 @@
+Full-Stack Developer
+Company: Willowbend Software (synthetic)
+
+Responsibilities:
+- Build responsive web applications with React and TypeScript.
+- Develop Node.js REST APIs backed by PostgreSQL.
+- Write automated tests and maintain CI/CD workflows.
+
+Required qualifications:
+- Proficiency in React, TypeScript, JavaScript, Node.js, HTML, and CSS.
+- Experience with REST APIs, PostgreSQL, Git, and software testing.
+- Strong collaboration and problem-solving skills.
+
+Preferred qualifications:
+- Experience with Docker.

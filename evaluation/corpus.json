@@ -1,0 +1,469 @@
+{
+  "schema_version": "1.0",
+  "candidate_name": "Alex Morgan",
+  "candidate_fixture": "Synthetic Alex Morgan fixture; this is not an actual user resume.",
+  "roles": [
+    {
+      "slug": "help-desk-analyst",
+      "role": "Help Desk Analyst",
+      "fixture": "backend/tests/fixtures/jobs/evaluation/help_desk_analyst.txt",
+      "expected_requirements": [
+        "Technical Support",
+        "Active Directory",
+        "Windows",
+        "Microsoft 365",
+        "ServiceNow",
+        "PowerShell",
+        "Communication",
+        "Problem Solving"
+      ],
+      "expected_matches": {
+        "Technical Support": {"level": "missing", "evidence_any": []},
+        "Active Directory": {"level": "missing", "evidence_any": []},
+        "Windows": {"level": "missing", "evidence_any": []},
+        "Microsoft 365": {"level": "missing", "evidence_any": []},
+        "ServiceNow": {"level": "missing", "evidence_any": []},
+        "PowerShell": {"level": "missing", "evidence_any": []},
+        "Communication": {
+          "level": "strong",
+          "evidence_any": ["stakeholder communication", "presented findings"]
+        }
+      },
+      "terminology_expectations": {
+        "service desk": "Technical Support",
+        "Microsoft 365": "Microsoft 365"
+      },
+      "expected_selected_projects": [],
+      "expected_excluded_projects": ["Inventory Forecasting Project"],
+      "experience_emphasis_any": [
+        "Presented findings",
+        "Documented reporting definitions"
+      ],
+      "irrelevant_content_markers": [
+        "Inventory Forecasting Project",
+        "forecasting prototype"
+      ],
+      "unsupported_claim": "Certified ServiceNow administrator with five years of Windows support experience."
+    },
+    {
+      "slug": "software-engineer",
+      "role": "Software Engineer",
+      "fixture": "backend/tests/fixtures/jobs/evaluation/software_engineer.txt",
+      "expected_requirements": [
+        "Python",
+        "Git",
+        "REST APIs",
+        "Testing",
+        "Agile",
+        "CI/CD",
+        "Docker",
+        "JavaScript",
+        "Collaboration",
+        "Problem Solving"
+      ],
+      "expected_matches": {
+        "Python": {
+          "level": "strong",
+          "evidence_any": ["Python", "forecasting prototype"]
+        },
+        "Git": {"level": "missing", "evidence_any": []},
+        "REST APIs": {"level": "missing", "evidence_any": []},
+        "Testing": {"level": "missing", "evidence_any": []},
+        "Docker": {"level": "missing", "evidence_any": []},
+        "CI/CD": {"level": "missing", "evidence_any": []},
+        "JavaScript": {"level": "missing", "evidence_any": []}
+      },
+      "terminology_expectations": {
+        "RESTful APIs": "REST APIs",
+        "continuous integration and delivery": "CI/CD",
+        "unit tests": "Testing"
+      },
+      "expected_selected_projects": ["Inventory Forecasting Project"],
+      "expected_excluded_projects": [],
+      "experience_emphasis_any": ["Automated weekly data-quality checks in Python"],
+      "irrelevant_content_markers": [
+        "Maintained Excel scorecards",
+        "monthly shipment data"
+      ],
+      "unsupported_claim": "Led a JavaScript microservices migration that reduced latency by 40%."
+    },
+    {
+      "slug": "data-analyst",
+      "role": "Data Analyst",
+      "fixture": "backend/tests/fixtures/jobs/evaluation/data_analyst.txt",
+      "expected_requirements": [
+        "Data Analysis",
+        "Data Visualization",
+        "SQL",
+        "Python",
+        "Tableau",
+        "Excel",
+        "PostgreSQL",
+        "Communication",
+        "Attention to Detail"
+      ],
+      "expected_matches": {
+        "SQL": {
+          "level": "strong",
+          "evidence_any": ["SQL reporting workflows"]
+        },
+        "Python": {
+          "level": "strong",
+          "evidence_any": ["Python", "forecasting prototype"]
+        },
+        "Tableau": {
+          "level": "strong",
+          "evidence_any": ["Tableau dashboards"]
+        },
+        "Excel": {
+          "level": "strong",
+          "evidence_any": ["Excel scorecards"]
+        },
+        "PostgreSQL": {
+          "level": "strong",
+          "evidence_any": ["PostgreSQL"]
+        },
+        "Data Visualization": {
+          "level": "strong",
+          "evidence_any": ["Tableau dashboards"]
+        },
+        "Communication": {
+          "level": "strong",
+          "evidence_any": ["stakeholder communication", "Presented findings"]
+        }
+      },
+      "terminology_expectations": {
+        "dashboards": "Data Visualization",
+        "analytics": "Data Analysis"
+      },
+      "expected_selected_projects": ["Inventory Forecasting Project"],
+      "expected_excluded_projects": [],
+      "experience_emphasis_any": [
+        "SQL reporting workflows",
+        "data-quality checks in Python",
+        "Tableau dashboards"
+      ],
+      "irrelevant_content_markers": [],
+      "unsupported_claim": "Certified Tableau expert with eight years of healthcare analytics experience."
+    },
+    {
+      "slug": "bi-analyst",
+      "role": "BI Analyst",
+      "fixture": "backend/tests/fixtures/jobs/evaluation/bi_analyst.txt",
+      "expected_requirements": [
+        "Power BI",
+        "DAX",
+        "SQL",
+        "Data Visualization",
+        "Stakeholder Management",
+        "Communication",
+        "Tableau"
+      ],
+      "expected_matches": {
+        "Power BI": {"level": "missing", "evidence_any": []},
+        "DAX": {"level": "missing", "evidence_any": []},
+        "SQL": {
+          "level": "strong",
+          "evidence_any": ["SQL reporting workflows"]
+        },
+        "Data Visualization": {
+          "level": "strong",
+          "evidence_any": ["Tableau dashboards"]
+        },
+        "Tableau": {
+          "level": "strong",
+          "evidence_any": ["Tableau dashboards"]
+        },
+        "Communication": {
+          "level": "strong",
+          "evidence_any": ["stakeholder communication", "Presented findings"]
+        }
+      },
+      "terminology_expectations": {
+        "dashboards": "Data Visualization",
+        "Power BI": "Power BI"
+      },
+      "expected_selected_projects": [],
+      "expected_excluded_projects": ["Inventory Forecasting Project"],
+      "experience_emphasis_any": [
+        "Tableau dashboards",
+        "Presented findings",
+        "reporting definitions"
+      ],
+      "irrelevant_content_markers": ["forecasting prototype"],
+      "unsupported_claim": "Developed Power BI semantic models in DAX that increased margin by $2 million."
+    },
+    {
+      "slug": "junior-data-engineer",
+      "role": "Junior Data Engineer",
+      "fixture": "backend/tests/fixtures/jobs/evaluation/junior_data_engineer.txt",
+      "expected_requirements": [
+        "ETL",
+        "Python",
+        "SQL",
+        "PostgreSQL",
+        "Pandas",
+        "AWS",
+        "Docker",
+        "Problem Solving",
+        "Collaboration"
+      ],
+      "expected_matches": {
+        "ETL": {"level": "partial", "evidence_any": ["reporting workflows"]},
+        "Python": {
+          "level": "strong",
+          "evidence_any": ["Python", "forecasting prototype"]
+        },
+        "SQL": {
+          "level": "strong",
+          "evidence_any": ["SQL reporting workflows"]
+        },
+        "PostgreSQL": {
+          "level": "strong",
+          "evidence_any": ["PostgreSQL"]
+        },
+        "Pandas": {
+          "level": "strong",
+          "evidence_any": ["pandas"]
+        },
+        "AWS": {"level": "missing", "evidence_any": []},
+        "Docker": {"level": "missing", "evidence_any": []}
+      },
+      "terminology_expectations": {
+        "data pipelines": "ETL",
+        "PostgreSQL": "PostgreSQL"
+      },
+      "expected_selected_projects": ["Inventory Forecasting Project"],
+      "expected_excluded_projects": [],
+      "experience_emphasis_any": [
+        "data-quality checks in Python",
+        "SQL reporting workflows"
+      ],
+      "irrelevant_content_markers": [],
+      "unsupported_claim": "Architected AWS data pipelines processing 10 million events per day."
+    },
+    {
+      "slug": "it-systems-analyst",
+      "role": "IT Systems Analyst",
+      "fixture": "backend/tests/fixtures/jobs/evaluation/it_systems_analyst.txt",
+      "expected_requirements": [
+        "SQL",
+        "Windows",
+        "Active Directory",
+        "Microsoft 365",
+        "Jira",
+        "PowerShell",
+        "Stakeholder Management",
+        "Communication",
+        "Problem Solving"
+      ],
+      "expected_matches": {
+        "SQL": {
+          "level": "strong",
+          "evidence_any": ["SQL reporting workflows"]
+        },
+        "Windows": {"level": "missing", "evidence_any": []},
+        "Active Directory": {"level": "missing", "evidence_any": []},
+        "Microsoft 365": {"level": "missing", "evidence_any": []},
+        "Jira": {"level": "missing", "evidence_any": []},
+        "PowerShell": {"level": "missing", "evidence_any": []},
+        "Communication": {
+          "level": "strong",
+          "evidence_any": ["stakeholder communication", "Presented findings"]
+        }
+      },
+      "terminology_expectations": {
+        "Microsoft 365": "Microsoft 365",
+        "Active Directory": "Active Directory"
+      },
+      "expected_selected_projects": [],
+      "expected_excluded_projects": ["Inventory Forecasting Project"],
+      "experience_emphasis_any": [
+        "SQL reporting workflows",
+        "Documented reporting definitions"
+      ],
+      "irrelevant_content_markers": ["forecasting prototype"],
+      "unsupported_claim": "Administered Azure AD for 5,000 users and maintained 99.99% uptime."
+    },
+    {
+      "slug": "operations-analyst",
+      "role": "Operations Analyst",
+      "fixture": "backend/tests/fixtures/jobs/evaluation/operations_analyst.txt",
+      "expected_requirements": [
+        "Excel",
+        "SQL",
+        "Tableau",
+        "Python",
+        "Data Analysis",
+        "Communication",
+        "Attention to Detail",
+        "Stakeholder Management"
+      ],
+      "expected_matches": {
+        "Excel": {
+          "level": "strong",
+          "evidence_any": ["Excel scorecards"]
+        },
+        "SQL": {
+          "level": "strong",
+          "evidence_any": ["SQL reporting workflows"]
+        },
+        "Tableau": {
+          "level": "strong",
+          "evidence_any": ["Tableau dashboards"]
+        },
+        "Python": {
+          "level": "strong",
+          "evidence_any": ["Python", "forecasting prototype"]
+        },
+        "Communication": {
+          "level": "strong",
+          "evidence_any": ["stakeholder communication", "Presented findings"]
+        }
+      },
+      "terminology_expectations": {
+        "operations analytics": "Data Analysis",
+        "Tableau dashboards": "Data Visualization"
+      },
+      "expected_selected_projects": ["Inventory Forecasting Project"],
+      "expected_excluded_projects": [],
+      "experience_emphasis_any": [
+        "Excel scorecards",
+        "Tableau dashboards",
+        "Presented findings"
+      ],
+      "irrelevant_content_markers": [],
+      "unsupported_claim": "Reduced logistics costs by 35% while managing a team of twelve analysts."
+    },
+    {
+      "slug": "full-stack-developer",
+      "role": "Full-Stack Developer",
+      "fixture": "backend/tests/fixtures/jobs/evaluation/full_stack_developer.txt",
+      "expected_requirements": [
+        "React",
+        "TypeScript",
+        "JavaScript",
+        "Node.js",
+        "HTML",
+        "CSS",
+        "REST APIs",
+        "PostgreSQL",
+        "Git",
+        "Testing",
+        "CI/CD",
+        "Docker",
+        "Collaboration",
+        "Problem Solving"
+      ],
+      "expected_matches": {
+        "React": {"level": "missing", "evidence_any": []},
+        "TypeScript": {"level": "missing", "evidence_any": []},
+        "JavaScript": {"level": "missing", "evidence_any": []},
+        "Node.js": {"level": "missing", "evidence_any": []},
+        "REST APIs": {"level": "missing", "evidence_any": []},
+        "PostgreSQL": {
+          "level": "strong",
+          "evidence_any": ["PostgreSQL"]
+        },
+        "Git": {"level": "missing", "evidence_any": []},
+        "Testing": {"level": "missing", "evidence_any": []},
+        "CI/CD": {"level": "missing", "evidence_any": []},
+        "Docker": {"level": "missing", "evidence_any": []}
+      },
+      "terminology_expectations": {
+        "React": "React",
+        "Node.js": "Node.js",
+        "REST APIs": "REST APIs"
+      },
+      "expected_selected_projects": [],
+      "expected_excluded_projects": ["Inventory Forecasting Project"],
+      "experience_emphasis_any": ["PostgreSQL and SQL reporting workflows"],
+      "irrelevant_content_markers": [
+        "Maintained Excel scorecards",
+        "forecasting prototype"
+      ],
+      "unsupported_claim": "Built React and Node.js applications used by 250,000 customers."
+    },
+    {
+      "slug": "cybersecurity-analyst",
+      "role": "Cybersecurity Analyst",
+      "fixture": "backend/tests/fixtures/jobs/evaluation/cybersecurity_analyst.txt",
+      "expected_requirements": [
+        "SIEM",
+        "Windows",
+        "Linux",
+        "Active Directory",
+        "PowerShell",
+        "Attention to Detail",
+        "Problem Solving"
+      ],
+      "expected_matches": {
+        "SIEM": {"level": "missing", "evidence_any": []},
+        "Windows": {"level": "missing", "evidence_any": []},
+        "Linux": {"level": "missing", "evidence_any": []},
+        "Active Directory": {"level": "missing", "evidence_any": []},
+        "PowerShell": {"level": "missing", "evidence_any": []}
+      },
+      "terminology_expectations": {
+        "identity and access": "Active Directory",
+        "SIEM monitoring": "SIEM"
+      },
+      "expected_selected_projects": [],
+      "expected_excluded_projects": ["Inventory Forecasting Project"],
+      "experience_emphasis_any": [],
+      "irrelevant_content_markers": [
+        "Inventory Forecasting Project",
+        "SQL reporting workflows",
+        "Tableau dashboards"
+      ],
+      "unsupported_claim": "Security+ certified analyst who remediated 400 critical vulnerabilities."
+    },
+    {
+      "slug": "technical-support-engineer",
+      "role": "Technical Support Engineer",
+      "fixture": "backend/tests/fixtures/jobs/evaluation/technical_support_engineer.txt",
+      "expected_requirements": [
+        "Technical Support",
+        "SQL",
+        "Linux",
+        "REST APIs",
+        "ServiceNow",
+        "Python",
+        "Communication",
+        "Collaboration",
+        "Problem Solving"
+      ],
+      "expected_matches": {
+        "Technical Support": {"level": "missing", "evidence_any": []},
+        "SQL": {
+          "level": "strong",
+          "evidence_any": ["SQL reporting workflows"]
+        },
+        "Linux": {"level": "missing", "evidence_any": []},
+        "REST APIs": {"level": "missing", "evidence_any": []},
+        "ServiceNow": {"level": "missing", "evidence_any": []},
+        "Python": {
+          "level": "strong",
+          "evidence_any": ["Python", "forecasting prototype"]
+        },
+        "Communication": {
+          "level": "strong",
+          "evidence_any": ["stakeholder communication", "Presented findings"]
+        }
+      },
+      "terminology_expectations": {
+        "technical support": "Technical Support",
+        "REST APIs": "REST APIs"
+      },
+      "expected_selected_projects": ["Inventory Forecasting Project"],
+      "expected_excluded_projects": [],
+      "experience_emphasis_any": [
+        "SQL reporting workflows",
+        "data-quality checks in Python",
+        "Presented findings"
+      ],
+      "irrelevant_content_markers": ["Maintained Excel scorecards"],
+      "unsupported_claim": "Resolved 98% of SaaS escalations within a 15-minute SLA."
+    }
+  ]
+}

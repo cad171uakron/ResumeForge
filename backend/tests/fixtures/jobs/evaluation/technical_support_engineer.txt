@@ -1,0 +1,15 @@
+Technical Support Engineer
+Company: Emberline Cloud Tools (synthetic)
+
+Responsibilities:
+- Troubleshoot SaaS product issues and reproduce customer-reported defects.
+- Use SQL to investigate data issues and document technical solutions.
+- Communicate resolution status to customers and engineering teams.
+
+Required qualifications:
+- 2+ years of technical support experience.
+- Experience with SQL, Linux, REST APIs, and ServiceNow.
+- Strong communication, collaboration, and problem-solving skills.
+
+Preferred qualifications:
+- Familiarity with Python.

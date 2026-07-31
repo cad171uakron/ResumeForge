@@ -16,6 +16,22 @@ from .observability import request_id_context
 
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
+_KNOWN_ROUTES = {
+    "/api/health",
+    "/api/jobs/analyze",
+    "/api/matches/generate",
+    "/api/resumes/export",
+    "/api/resumes/parse",
+    "/api/rewrites/generate",
+    "/api/rewrites/validate",
+    "/docs",
+    "/docs/oauth2-redirect",
+    "/health/live",
+    "/health/ready",
+    "/openapi.json",
+    "/redoc",
+}
+
 
 def _headers(scope: Scope) -> Headers:
     return Headers(scope=scope)
@@ -33,6 +49,16 @@ def _client_ip(scope: Scope) -> str:
     # --forwarded-allow-ips policy. Never reinterpret forwarding headers here.
     client = scope.get("client")
     return str(client[0]) if client else "unknown"
+
+
+def _route_label(scope: Scope) -> str:
+    """Return a bounded route template without logging arbitrary URL text."""
+    route = scope.get("route")
+    route_path = getattr(route, "path", None)
+    if isinstance(route_path, str) and route_path:
+        return route_path
+    request_path = str(scope.get("path", ""))
+    return request_path if request_path in _KNOWN_ROUTES else "unmatched"
 
 
 def _host_without_port(value: str) -> str:
@@ -101,6 +127,33 @@ class AllowedHostMiddleware:
 
 
 class StructuredCORSMiddleware(CORSMiddleware):
+    @staticmethod
+    def _is_same_origin(scope: Scope, origin: str) -> bool:
+        host = _headers(scope).get("host", "").strip().casefold()
+        scheme = str(scope.get("scheme", "http")).casefold()
+        return bool(host) and origin.rstrip("/").casefold() == f"{scheme}://{host}"
+
+    async def __call__(
+        self,
+        scope: Scope,
+        receive: Receive,
+        send: Send,
+    ) -> None:
+        if scope["type"] == "http" and scope.get("method") != "OPTIONS":
+            origin = _headers(scope).get("origin")
+            if (
+                origin
+                and not self._is_same_origin(scope, origin)
+                and not self.is_allowed_origin(origin=origin)
+            ):
+                await error_response(
+                    status_code=403,
+                    code="cors_origin_rejected",
+                    message="The request Origin is not allowed.",
+                )(scope, receive, send)
+                return
+        await super().__call__(scope, receive, send)
+
     def preflight_response(self, request_headers: Headers):
         response = super().preflight_response(request_headers)
         if response.status_code < 400:
@@ -126,9 +179,11 @@ class RequestContextMiddleware:
         app: ASGIApp,
         *,
         logger,
+        hsts_enabled: bool = False,
     ) -> None:
         self.app = app
         self.logger = logger
+        self.hsts_enabled = hsts_enabled
 
     async def __call__(
         self,
@@ -162,7 +217,12 @@ class RequestContextMiddleware:
                 headers["Permissions-Policy"] = (
                     "camera=(), microphone=(), geolocation=()"
                 )
-                if str(scope.get("path", "")).startswith("/api/"):
+                if self.hsts_enabled:
+                    headers["Strict-Transport-Security"] = (
+                        "max-age=31536000; includeSubDomains"
+                    )
+                path = str(scope.get("path", ""))
+                if path.startswith("/api/") or path.startswith("/health/"):
                     headers.setdefault("Cache-Control", "no-store")
                     headers.setdefault(
                         "Content-Security-Policy",
@@ -178,8 +238,9 @@ class RequestContextMiddleware:
                 extra={
                     "event": "unhandled_exception",
                     "method": scope.get("method"),
-                    "path": scope.get("path"),
+                    "route": _route_label(scope),
                     "error_type": type(exc).__name__,
+                    "error_category": "internal_server_error",
                 },
             )
             if response_started:
@@ -198,9 +259,18 @@ class RequestContextMiddleware:
                 extra={
                     "event": "http_request",
                     "method": scope.get("method"),
-                    "path": scope.get("path"),
+                    "route": _route_label(scope),
                     "status_code": response_status,
                     "duration_ms": duration_ms,
+                    "error_category": (
+                        "none"
+                        if response_status < 400
+                        else (
+                            "client_error"
+                            if response_status < 500
+                            else "server_error"
+                        )
+                    ),
                 },
             )
             request_id_context.reset(token)
@@ -322,7 +392,11 @@ class RateLimitMiddleware:
         requests: int,
         window_seconds: int,
         max_clients: int,
-        exempt_paths: tuple[str, ...] = ("/api/health",),
+        exempt_paths: tuple[str, ...] = (
+            "/api/health",
+            "/health/live",
+            "/health/ready",
+        ),
     ) -> None:
         self.app = app
         self.limit = requests
@@ -350,7 +424,16 @@ class RateLimitMiddleware:
             return
 
         state = scope.get("state") or {}
-        key = str(state.get("client_ip") or _client_ip(scope))
+        client = str(state.get("client_ip") or _client_ip(scope))
+        # Isolate each route and method so an expensive parsing burst cannot
+        # exhaust the quota for validation or export.
+        key = ":".join(
+            (
+                client,
+                str(scope.get("method", "")),
+                str(scope.get("path", "")),
+            )
+        )
         allowed, remaining, retry_after = self.limiter.check(key)
         if not allowed:
             await error_response(

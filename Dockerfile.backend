@@ -1,41 +1,64 @@
 # syntax=docker/dockerfile:1.7
 
-FROM python:3.12.13-slim-bookworm AS builder
+FROM python:3.12.13-slim-bookworm AS python-base
 
-ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1
+
+RUN groupadd --gid 10001 app \
+    && useradd --uid 10001 --gid app --create-home --shell /usr/sbin/nologin app
+
+WORKDIR /app
+
+
+FROM python-base AS production-dependencies
 
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"
 
-WORKDIR /build
-COPY backend/requirements.txt ./requirements.txt
+COPY backend/requirements.txt /tmp/requirements.txt
 RUN python -m pip install --upgrade pip \
-    && python -m pip install -r requirements.txt
+    && python -m pip install --requirement /tmp/requirements.txt
 
 
-FROM python:3.12.13-slim-bookworm AS runtime
+FROM production-dependencies AS development
 
-ENV PATH="/opt/venv/bin:${PATH}" \
-    PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PORT=8000 \
-    DATABASE_URL="sqlite:////data/resumeforge.db"
-
-RUN addgroup --system --gid 10001 app \
-    && adduser --system --uid 10001 --ingroup app --no-create-home app \
-    && mkdir -p /app /data \
-    && chown -R app:app /app /data
-
-WORKDIR /app
-COPY --from=builder /opt/venv /opt/venv
 COPY --chown=app:app backend ./backend
+COPY --chown=app:app alembic.ini ./alembic.ini
+COPY --chown=app:app alembic ./alembic
 
-USER 10001:10001
+ENV RESUMEFORGE_ENV=development \
+    PORT=8000
+
+USER app
 EXPOSE 8000
 STOPSIGNAL SIGTERM
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3).read()" || exit 1
+HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=5 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=2).read()" || exit 1
 
-CMD ["sh", "-c", "exec uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips=${FORWARDED_ALLOW_IPS:-127.0.0.1} --no-access-log"]
+CMD ["python", "-m", "uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+
+
+FROM python-base AS production
+
+COPY --from=production-dependencies /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:${PATH}" \
+    RESUMEFORGE_ENV=production \
+    PORT=8000
+
+COPY --chown=app:app backend ./backend
+COPY --chown=app:app alembic.ini ./alembic.ini
+COPY --chown=app:app alembic ./alembic
+
+USER app
+EXPOSE 8000
+STOPSIGNAL SIGTERM
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=3).read()" || exit 1
+
+# One worker is mandatory while rate limiting is process-local.
+CMD ["sh", "-c", "exec python -m uvicorn backend.main:app --host 0.0.0.0 --port \"${PORT}\" --workers 1 --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS:-127.0.0.1}\" --no-access-log --no-server-header"]

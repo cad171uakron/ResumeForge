@@ -12,60 +12,177 @@ import type {
   ValidationResult,
 } from "./types";
 
-const apiBase = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+function normalizeApiBase(value: unknown) {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === "/") return "";
+  return trimmed.replace(/\/+$/, "");
+}
+
+const apiBase = normalizeApiBase(import.meta.env.VITE_API_BASE_URL);
+
+export type ApiOperation = "upload" | "processing" | "export";
+
+const PUBLIC_ERROR_MESSAGES = {
+  unavailable:
+    "ResumeForge is temporarily unavailable. Please try again shortly.",
+  uploadUnavailable:
+    "ResumeForge is temporarily unavailable, so your résumé could not be uploaded. Please try again shortly.",
+  uploadTooLarge:
+    "This résumé is too large to upload. Choose a smaller DOCX file and try again.",
+  invalidDocx:
+    "We couldn’t read that file as a valid DOCX. Choose an editable .docx résumé and try again.",
+  uploadFailure:
+    "We couldn’t process that résumé. Confirm it is an editable DOCX and try again.",
+  processingFailure:
+    "ResumeForge couldn’t complete this step. Please try again.",
+  exportUnavailable:
+    "ResumeForge is temporarily unavailable, so your DOCX could not be exported. Please try again shortly.",
+  exportFailure:
+    "We couldn’t generate your DOCX. Review the approved changes and try again.",
+} as const;
 
 export class ApiError extends Error {
   status: number;
   details: unknown;
+  retryAfterSeconds?: number;
 
-  constructor(message: string, status: number, details?: unknown) {
+  constructor(
+    message: string,
+    status: number,
+    details?: unknown,
+    retryAfterSeconds?: number,
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.details = details;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
 function endpoint(path: string) {
-  return `${apiBase}${path}`;
+  const normalizedPath = `/${path.replace(/^\/+/, "")}`;
+  if (!apiBase) return normalizedPath;
+  // Accept either an origin (https://api.example.com) or an API-root value
+  // (https://api.example.com/api) without producing a duplicate /api segment.
+  if (
+    apiBase.toLocaleLowerCase().endsWith("/api") &&
+    normalizedPath.toLocaleLowerCase().startsWith("/api/")
+  ) {
+    return `${apiBase}${normalizedPath.slice(4)}`;
+  }
+  return `${apiBase}${normalizedPath}`;
 }
 
-async function readError(response: Response) {
+function retryAfterSeconds(response: Response) {
+  const value = response.headers.get("retry-after")?.trim();
+  if (!value) return undefined;
+  if (/^\d+$/.test(value)) {
+    const seconds = Number(value);
+    return Number.isFinite(seconds) ? Math.max(1, seconds) : undefined;
+  }
+  const retryAt = Date.parse(value);
+  if (!Number.isFinite(retryAt)) return undefined;
+  return Math.max(1, Math.ceil((retryAt - Date.now()) / 1000));
+}
+
+function failureMessage(operation: ApiOperation) {
+  if (operation === "upload") return PUBLIC_ERROR_MESSAGES.uploadFailure;
+  if (operation === "export") return PUBLIC_ERROR_MESSAGES.exportFailure;
+  return PUBLIC_ERROR_MESSAGES.processingFailure;
+}
+
+function unavailableMessage(operation: ApiOperation) {
+  if (operation === "upload") return PUBLIC_ERROR_MESSAGES.uploadUnavailable;
+  if (operation === "export") return PUBLIC_ERROR_MESSAGES.exportUnavailable;
+  return PUBLIC_ERROR_MESSAGES.unavailable;
+}
+
+function rateLimitMessage(seconds?: number) {
+  if (!seconds) {
+    return "Too many requests were submitted. Please wait a moment and try again.";
+  }
+  return `Too many requests were submitted. Please try again in ${seconds} ${
+    seconds === 1 ? "second" : "seconds"
+  }.`;
+}
+
+async function readErrorDetails(response: Response) {
   const contentType = response.headers.get("content-type") ?? "";
   if (contentType.includes("application/json")) {
-    const body = await response.json().catch(() => null);
-    const detail = body?.detail ?? body?.message ?? body?.error;
-    if (Array.isArray(detail)) {
-      return {
-        message: detail.map((item) => item?.msg ?? String(item)).join("; "),
-        details: body,
-      };
-    }
-    if (detail && typeof detail === "object") {
-      const nested = detail as Record<string, any>;
-      const validationMessages = arrayOf<Record<string, any>>(
-        nested.validation_errors,
-        nested.errors,
-      ).flatMap((item) => [
-        ...(Array.isArray(item.errors) ? item.errors.map(String) : []),
-        ...(Array.isArray(item.unsupported_fragments)
-          ? [`Unsupported: ${item.unsupported_fragments.join(", ")}`]
-          : []),
-      ]);
-      return {
-        message:
-          [nested.message, ...validationMessages].filter(Boolean).join(" ") ||
-          `Request failed (${response.status})`,
-        details: body,
-      };
-    }
-    return { message: typeof detail === "string" ? detail : `Request failed (${response.status})`, details: body };
+    return {
+      body: await response.json().catch(() => null),
+      requestId: response.headers.get("x-request-id"),
+    };
   }
-  const text = await response.text().catch(() => "");
-  return { message: text || `Request failed (${response.status})`, details: text };
+  // Drain non-JSON error bodies, but do not surface their server-controlled
+  // contents to users.
+  await response.text().catch(() => "");
+  return {
+    body: null,
+    requestId: response.headers.get("x-request-id"),
+  };
 }
 
-async function jsonRequest(path: string, body: unknown) {
+async function responseError(
+  response: Response,
+  operation: ApiOperation,
+) {
+  const details = await readErrorDetails(response);
+  const retryAfter = retryAfterSeconds(response);
+  if (response.status === 429) {
+    return new ApiError(
+      rateLimitMessage(retryAfter),
+      response.status,
+      details,
+      retryAfter,
+    );
+  }
+  if (operation === "upload" && response.status === 413) {
+    return new ApiError(
+      PUBLIC_ERROR_MESSAGES.uploadTooLarge,
+      response.status,
+      details,
+    );
+  }
+  if (
+    operation === "upload" &&
+    [400, 415, 422].includes(response.status)
+  ) {
+    return new ApiError(
+      PUBLIC_ERROR_MESSAGES.invalidDocx,
+      response.status,
+      details,
+    );
+  }
+  return new ApiError(failureMessage(operation), response.status, details);
+}
+
+function networkError(operation: ApiOperation) {
+  return new ApiError(unavailableMessage(operation), 0);
+}
+
+async function responseJson(response: Response, operation: ApiOperation) {
+  try {
+    return await response.json();
+  } catch {
+    throw new ApiError(failureMessage(operation), response.status);
+  }
+}
+
+export function userFacingError(
+  error: unknown,
+  operation: ApiOperation = "processing",
+) {
+  return error instanceof ApiError ? error.message : failureMessage(operation);
+}
+
+async function jsonRequest(
+  path: string,
+  body: unknown,
+  operation: ApiOperation = "processing",
+) {
   let response: Response;
   try {
     response = await fetch(endpoint(path), {
@@ -74,16 +191,12 @@ async function jsonRequest(path: string, body: unknown) {
       body: JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(
-      "ResumeForge could not reach the API. Confirm the FastAPI server is running and VITE_API_BASE_URL is correct.",
-      0,
-    );
+    throw networkError(operation);
   }
   if (!response.ok) {
-    const error = await readError(response);
-    throw new ApiError(error.message, response.status, error.details);
+    throw await responseError(response, operation);
   }
-  return response.json();
+  return responseJson(response, operation);
 }
 
 function arrayOf<T>(...values: unknown[]): T[] {
@@ -315,16 +428,12 @@ export async function parseResume(file: File): Promise<ParseResumeResult> {
   try {
     response = await fetch(endpoint("/api/resumes/parse"), { method: "POST", body: form });
   } catch {
-    throw new ApiError(
-      "ResumeForge could not reach the API. Confirm the FastAPI server is running and VITE_API_BASE_URL is correct.",
-      0,
-    );
+    throw networkError("upload");
   }
   if (!response.ok) {
-    const error = await readError(response);
-    throw new ApiError(error.message, response.status, error.details);
+    throw await responseError(response, "upload");
   }
-  const body = await response.json();
+  const body = await responseJson(response, "upload");
   const resume = (body.resume ?? body.parsed_resume ?? body.data?.resume ?? body.data ?? body) as ParsedResume;
   return {
     resume,
@@ -441,14 +550,10 @@ export async function exportResume(input: {
       body: JSON.stringify({ ...input, rewrites: input.rewrites.map(rewriteForApi) }),
     });
   } catch {
-    throw new ApiError(
-      "ResumeForge could not reach the API. Confirm the FastAPI server is running and VITE_API_BASE_URL is correct.",
-      0,
-    );
+    throw networkError("export");
   }
   if (!response.ok) {
-    const error = await readError(response);
-    throw new ApiError(error.message, response.status, error.details);
+    throw await responseError(response, "export");
   }
   const disposition = response.headers.get("content-disposition") ?? "";
   const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];

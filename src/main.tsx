@@ -24,6 +24,7 @@ import {
   generateMatches,
   generateRewrites,
   parseResume,
+  userFacingError,
   validateRewrites,
 } from "./api";
 import type {
@@ -564,8 +565,11 @@ function requirementCount(analysis: JobAnalysis | null, matches: RequirementMatc
   return groups.reduce((count, group) => count + (group?.length ?? 0), 0);
 }
 
-function displayError(error: unknown) {
-  return error instanceof Error ? error.message : "Something went wrong. Please try again.";
+function displayError(
+  error: unknown,
+  operation: "upload" | "processing" | "export" = "processing",
+) {
+  return userFacingError(error, operation);
 }
 
 function fileNameFor(candidate: string, title: string) {
@@ -1110,7 +1114,7 @@ function App() {
       resetAfterResume();
       setStep(1);
     } catch (uploadError) {
-      setError(displayError(uploadError));
+      setError(displayError(uploadError, "upload"));
     } finally {
       setBusy(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -1228,7 +1232,7 @@ function App() {
         filename: exported.filename ?? fileNameFor(candidateName(resume), title),
       });
     } catch (exportError) {
-      setError(displayError(exportError));
+      setError(displayError(exportError, "export"));
     } finally {
       setBusy(null);
     }
@@ -1303,6 +1307,16 @@ function App() {
                   </div>
                   {resume && <CheckCircle2 size={18} />}
                 </button>
+                <div className="privacy-notice">
+                  <Info size={15} />
+                  <p>
+                    <b>Privacy & review</b>
+                    Your résumé is processed for tailoring and is not intended
+                    for permanent storage. Review every change before export.
+                    ResumeForge does not guarantee employer decisions or ATS
+                    outcomes.
+                  </p>
+                </div>
                 <textarea
                   value={resume ? resumeAsText(resume) : ""}
                   readOnly

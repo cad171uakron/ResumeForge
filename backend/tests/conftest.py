@@ -19,7 +19,8 @@ TEST_DATABASE_PATH = (
 # The backend creates its SQLAlchemy engine at import time. Point it at an
 # isolated, disposable database before importing the application.
 os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DATABASE_PATH.as_posix()}"
-os.environ["RESUMEFORGE_CORS_ORIGINS"] = "http://testserver"
+os.environ["ENVIRONMENT"] = "test"
+os.environ["FRONTEND_ORIGIN"] = "http://testserver"
 
 from backend.main import app  # noqa: E402  (environment must be set first)
 

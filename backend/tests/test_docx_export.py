@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from io import BytesIO
 
 from docx import Document
@@ -106,6 +107,28 @@ def test_export_applies_only_approved_changes_and_returns_editable_docx(
     exported.save(edited_buffer)
     edited_buffer.seek(0)
     assert "Candidate review note" in _document_text(Document(edited_buffer))
+
+
+def test_export_preserves_docx_extension_with_a_long_filename(
+    client: TestClient, parsed_alex: dict
+) -> None:
+    response = client.post(
+        "/api/resumes/export",
+        json={
+            "resume": parsed_alex["resume"],
+            "rewrites": [],
+            "approved_rewrite_ids": [],
+            "filename": f"{'a' * 300}.docx",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    disposition = response.headers["content-disposition"]
+    filename_match = re.search(r'filename="([^"]+)"', disposition)
+    assert filename_match is not None
+    filename = filename_match.group(1)
+    assert len(filename) <= 180
+    assert filename.endswith(".docx")
 
 
 def test_export_rejects_unknown_approved_change_id(

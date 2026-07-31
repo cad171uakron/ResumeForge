@@ -8,11 +8,33 @@ __pycache__/
 .ruff_cache/
 .venv/
 .tmp/
+tmp/
 .artifacts/
 evaluation/output/
+coverage/
+htmlcov/
+.coverage
+*.log
 
 *.db
+*.db-*
 *.sqlite
+*.sqlite-*
 *.sqlite3
+*.sqlite3-*
 .env
-.env.compose
+.env.*
+!.env.example
+!.env.*.example
+
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Generated résumé/export artifacts. Reviewable fixtures use JSON and text.
+*.doc
+*.docx
+*.odt
+*.pdf
+*.rtf

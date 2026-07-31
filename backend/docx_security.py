@@ -6,6 +6,7 @@ import zipfile
 from pathlib import PurePosixPath
 
 from defusedxml import ElementTree
+from defusedxml.common import DefusedXmlException
 from fastapi import UploadFile
 
 from .config import Settings
@@ -167,6 +168,7 @@ def validate_docx_package(content: bytes, settings: Settings) -> None:
     except (
         zipfile.BadZipFile,
         zipfile.LargeZipFile,
+        DefusedXmlException,
         ElementTree.ParseError,
         KeyError,
         RuntimeError,

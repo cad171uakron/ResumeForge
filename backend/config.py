@@ -13,12 +13,55 @@ class ConfigurationError(ValueError):
     """Raised when an environment variable would create an unsafe runtime."""
 
 
+PRODUCTION_REQUIRED_VARIABLES = (
+    "DATABASE_URL",
+    "FRONTEND_ORIGIN",
+    "MAX_UPLOAD_SIZE_MB",
+    "TEMP_FILE_TTL_MINUTES",
+    "RATE_LIMIT_REQUESTS",
+    "RATE_LIMIT_WINDOW_SECONDS",
+    "LOG_LEVEL",
+)
+
+
+def _validate_production_contract() -> None:
+    """Require the complete public deployment contract without fallbacks."""
+    missing = [
+        name
+        for name in PRODUCTION_REQUIRED_VARIABLES
+        if not (os.getenv(name) or "").strip()
+    ]
+    if missing:
+        joined = ", ".join(missing)
+        raise ConfigurationError(
+            f"Production configuration is missing required variables: {joined}."
+        )
+
+
 def _csv(value: str) -> tuple[str, ...]:
     return tuple(item.strip() for item in value.split(",") if item.strip())
 
 
-def _boolean(name: str, default: bool) -> bool:
+def _environment_value(
+    name: str,
+    *,
+    legacy_name: str | None = None,
+    default: str | None = None,
+) -> str | None:
+    """Read a public setting while retaining a transitional legacy alias."""
     raw = os.getenv(name)
+    if raw is None and legacy_name is not None:
+        raw = os.getenv(legacy_name)
+    return default if raw is None else raw
+
+
+def _boolean(
+    name: str,
+    default: bool,
+    *,
+    legacy_name: str | None = None,
+) -> bool:
+    raw = _environment_value(name, legacy_name=legacy_name)
     if raw is None:
         return default
     normalized = raw.strip().casefold()
@@ -35,8 +78,9 @@ def _integer(
     *,
     minimum: int,
     maximum: int,
+    legacy_name: str | None = None,
 ) -> int:
-    raw = os.getenv(name)
+    raw = _environment_value(name, legacy_name=legacy_name)
     if raw is None:
         return default
     try:
@@ -56,8 +100,9 @@ def _floating(
     *,
     minimum: float,
     maximum: float,
+    legacy_name: str | None = None,
 ) -> float:
-    raw = os.getenv(name)
+    raw = _environment_value(name, legacy_name=legacy_name)
     if raw is None:
         return default
     try:
@@ -81,10 +126,15 @@ def normalize_database_url(value: str) -> str:
     return value
 
 
-def _validate_origin(origin: str, *, production: bool) -> str:
+def _validate_origin(
+    origin: str,
+    *,
+    production: bool,
+    variable_name: str = "FRONTEND_ORIGIN",
+) -> str:
     if origin == "*":
         raise ConfigurationError(
-            "RESUMEFORGE_CORS_ORIGINS must list explicit origins; '*' is not allowed."
+            f"{variable_name} must be an explicit origin; '*' is not allowed."
         )
     parsed = urlsplit(origin)
     if (
@@ -97,15 +147,11 @@ def _validate_origin(origin: str, *, production: bool) -> str:
         or parsed.password
     ):
         raise ConfigurationError(
-            f"Invalid origin {origin!r} in RESUMEFORGE_CORS_ORIGINS."
+            f"Invalid origin {origin!r} in {variable_name}."
         )
-    if (
-        production
-        and parsed.scheme != "https"
-        and parsed.hostname not in {"localhost", "127.0.0.1", "::1"}
-    ):
+    if production and parsed.scheme != "https":
         raise ConfigurationError(
-            f"Production CORS origin {origin!r} must use HTTPS."
+            f"Production {variable_name} must use HTTPS."
         )
     return origin.rstrip("/")
 
@@ -151,12 +197,14 @@ class Settings:
     environment: str
     app_version: str
     database_url: str
+    frontend_origin: str
     cors_origins: tuple[str, ...]
     allowed_hosts: tuple[str, ...]
     docs_enabled: bool
     log_level: int
     max_upload_bytes: int
     max_request_bytes: int
+    temp_file_ttl_minutes: int
     docx_max_uncompressed_bytes: int
     docx_max_entries: int
     docx_max_compression_ratio: float
@@ -168,24 +216,66 @@ class Settings:
 
     @classmethod
     def from_environment(cls) -> "Settings":
-        environment = os.getenv("RESUMEFORGE_ENV", "development").strip().casefold()
+        environment = (
+            _environment_value(
+                "ENVIRONMENT",
+                legacy_name="RESUMEFORGE_ENV",
+                default="development",
+            )
+            or ""
+        ).strip().casefold()
         if environment not in {"development", "test", "production"}:
             raise ConfigurationError(
-                "RESUMEFORGE_ENV must be development, test, or production."
+                "ENVIRONMENT must be development, test, or production."
             )
         production = environment == "production"
+        if production:
+            _validate_production_contract()
 
-        cors_default = (
-            ""
-            if production
-            else "http://localhost:5173,http://127.0.0.1:5173"
+        database_value = os.getenv("DATABASE_URL")
+        default_database_url = (
+            "sqlite:///./resumeforge-test.db"
+            if environment == "test"
+            else "sqlite:///./resumeforge.db"
         )
-        cors_origins = tuple(
-            _validate_origin(origin, production=production)
-            for origin in _csv(
-                os.getenv("RESUMEFORGE_CORS_ORIGINS", cors_default)
+        database_url = normalize_database_url(
+            database_value or default_database_url
+        )
+        if production and not database_url.startswith(
+            "postgresql+psycopg://"
+        ):
+            raise ConfigurationError(
+                "Production DATABASE_URL must use PostgreSQL."
             )
-        )
+
+        frontend_value = os.getenv("FRONTEND_ORIGIN")
+        if frontend_value is not None:
+            frontend_origin = _validate_origin(
+                frontend_value.strip(),
+                production=production,
+            )
+            cors_origins = (frontend_origin,)
+        else:
+            legacy_origins = _csv(
+                os.getenv(
+                    "RESUMEFORGE_CORS_ORIGINS",
+                    "http://localhost:5173,http://127.0.0.1:5173",
+                )
+            )
+            cors_origins = tuple(
+                _validate_origin(
+                    origin,
+                    production=production,
+                    variable_name="RESUMEFORGE_CORS_ORIGINS",
+                )
+                for origin in legacy_origins
+            )
+            if not cors_origins:
+                raise ConfigurationError(
+                    "FRONTEND_ORIGIN must contain an explicit origin."
+                )
+            frontend_origin = cors_origins[0]
+
         allowed_hosts = tuple(
             _validate_host(host)
             for host in _csv(
@@ -200,12 +290,24 @@ class Settings:
                 "RESUMEFORGE_ALLOWED_HOSTS must contain at least one host."
             )
 
-        max_upload_bytes = _integer(
-            "RESUMEFORGE_MAX_UPLOAD_BYTES",
-            10 * 1024 * 1024,
-            minimum=64 * 1024,
-            maximum=25 * 1024 * 1024,
-        )
+        if os.getenv("MAX_UPLOAD_SIZE_MB") is not None:
+            max_upload_bytes = (
+                _integer(
+                    "MAX_UPLOAD_SIZE_MB",
+                    10,
+                    minimum=1,
+                    maximum=25,
+                )
+                * 1024
+                * 1024
+            )
+        else:
+            max_upload_bytes = _integer(
+                "RESUMEFORGE_MAX_UPLOAD_BYTES",
+                10 * 1024 * 1024,
+                minimum=64 * 1024,
+                maximum=25 * 1024 * 1024,
+            )
         max_request_default = max_upload_bytes + 1024 * 1024
         max_request_bytes = _integer(
             "RESUMEFORGE_MAX_REQUEST_BYTES",
@@ -219,25 +321,38 @@ class Settings:
                 "of multipart overhead beyond RESUMEFORGE_MAX_UPLOAD_BYTES."
             )
 
-        log_level_name = os.getenv("RESUMEFORGE_LOG_LEVEL", "INFO").upper()
+        log_level_name = (
+            _environment_value(
+                "LOG_LEVEL",
+                legacy_name="RESUMEFORGE_LOG_LEVEL",
+                default="INFO",
+            )
+            or ""
+        ).upper()
         log_level = logging.getLevelNamesMapping().get(log_level_name)
         if not isinstance(log_level, int):
             raise ConfigurationError(
-                "RESUMEFORGE_LOG_LEVEL must be a standard Python log level."
+                "LOG_LEVEL must be a standard Python log level."
             )
 
         return cls(
             environment=environment,
-            app_version="0.3.0",
-            database_url=normalize_database_url(
-                os.getenv("DATABASE_URL", "sqlite:///./resumeforge.db")
-            ),
+            app_version="0.4.0",
+            database_url=database_url,
+            frontend_origin=frontend_origin,
             cors_origins=cors_origins,
             allowed_hosts=allowed_hosts,
             docs_enabled=_boolean("RESUMEFORGE_ENABLE_DOCS", not production),
             log_level=log_level,
             max_upload_bytes=max_upload_bytes,
             max_request_bytes=max_request_bytes,
+            temp_file_ttl_minutes=_integer(
+                "TEMP_FILE_TTL_MINUTES",
+                30,
+                minimum=1,
+                maximum=1440,
+                legacy_name="RESUMEFORGE_TEMP_FILE_TTL_MINUTES",
+            ),
             docx_max_uncompressed_bytes=_integer(
                 "RESUMEFORGE_DOCX_MAX_UNCOMPRESSED_BYTES",
                 64 * 1024 * 1024,
@@ -257,16 +372,18 @@ class Settings:
                 maximum=1000.0,
             ),
             rate_limit_requests=_integer(
-                "RESUMEFORGE_RATE_LIMIT_REQUESTS",
+                "RATE_LIMIT_REQUESTS",
                 120,
                 minimum=1,
                 maximum=10000,
+                legacy_name="RESUMEFORGE_RATE_LIMIT_REQUESTS",
             ),
             rate_limit_window_seconds=_integer(
-                "RESUMEFORGE_RATE_LIMIT_WINDOW_SECONDS",
+                "RATE_LIMIT_WINDOW_SECONDS",
                 60,
                 minimum=1,
                 maximum=3600,
+                legacy_name="RESUMEFORGE_RATE_LIMIT_WINDOW_SECONDS",
             ),
             rate_limit_max_clients=_integer(
                 "RESUMEFORGE_RATE_LIMIT_MAX_CLIENTS",

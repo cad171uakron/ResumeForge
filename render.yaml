@@ -8,8 +8,9 @@ services:
     branch: main
     dockerfilePath: ./Dockerfile.backend
     dockerContext: .
+    preDeployCommand: alembic upgrade head
     autoDeployTrigger: checksPass
-    healthCheckPath: /api/health
+    healthCheckPath: /health/ready
     maxShutdownDelaySeconds: 30
     numInstances: 1
     envVars:
@@ -17,20 +18,24 @@ services:
         fromDatabase:
           name: resumeforge-postgres
           property: connectionString
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: MAX_UPLOAD_SIZE_MB
+        value: "10"
+      - key: TEMP_FILE_TTL_MINUTES
+        value: "30"
+      - key: RATE_LIMIT_REQUESTS
+        value: "60"
+      - key: RATE_LIMIT_WINDOW_SECONDS
+        value: "60"
+      - key: LOG_LEVEL
+        value: INFO
       - key: RESUMEFORGE_ENV
         value: production
-      - key: RESUMEFORGE_CORS_ORIGINS
-        sync: false
       - key: RESUMEFORGE_ALLOWED_HOSTS
         value: "localhost,127.0.0.1,*.onrender.com"
       - key: RESUMEFORGE_ENABLE_DOCS
         value: "false"
-      - key: RESUMEFORGE_LOG_LEVEL
-        value: INFO
-      - key: RESUMEFORGE_RATE_LIMIT_REQUESTS
-        value: "60"
-      - key: RESUMEFORGE_RATE_LIMIT_WINDOW_SECONDS
-        value: "60"
       - key: FORWARDED_ALLOW_IPS
         value: "*"
 

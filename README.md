@@ -3,468 +3,428 @@
 ResumeForge is an evidence-grounded résumé tailoring application. It parses an
 editable master résumé, analyzes a pasted job description, connects each job
 requirement to verified candidate evidence, proposes controlled rewrites, and
-exports only user-approved changes to an editable DOCX.
+exports only approved changes to an editable DOCX.
 
-This phase implements the central tailoring workflow and production-minded
-runtime configuration. It intentionally does not add authentication, payment
-processing, application tracking, cover letters, browser extensions, or a live
-deployment.
+This repository implements the central tailoring workflow. It intentionally
+does not include authentication, payments, application tracking, cover
+letters, browser extensions, or a live deployment.
+
+> **Portfolio safety:** ResumeForge has no authentication, tenant isolation, or
+> record-retention policy. Any public portfolio instance must use synthetic demo
+> data only. Do not upload private résumés or expose the API to untrusted users.
 
 ## Architecture
 
-```text
-React 19 + TypeScript + Vite
-        |
-        | typed JSON and multipart requests under /api
-        v
-FastAPI
-  |-- request IDs, JSON logs and structured JSON errors
-  |-- explicit CORS and allowed-host policies
-  |-- request/upload limits and per-process rate limiting
-  |-- strict DOCX/OOXML package validation
-  |-- Pydantic request and response models
-  |
-  |-- python-docx parser and editable DOCX generator
-  |-- deterministic job-description analyzer
-  |-- evidence matcher and controlled rewrite service
-  `-- factual-claim validator
-        |
-        v
-SQLAlchemy experience bank
-  |-- SQLite for local development and tests
-  `-- PostgreSQL through Psycopg 3 for container/hosted operation
+```mermaid
+flowchart LR
+    U[Candidate] --> FE[React 19 + TypeScript]
+    FE -->|structured JSON and DOCX upload| API[FastAPI]
+
+    subgraph Evidence-grounded backend
+        API --> PARSE[python-docx parser]
+        API --> ANALYZE[Job analyzer]
+        API --> MATCH[Evidence matcher]
+        API --> REWRITE[Controlled rewriter]
+        API --> VALIDATE[Claim validator]
+        API --> EXPORT[Editable DOCX generator]
+        PARSE --> BANK[Experience bank]
+        BANK --> MATCH
+        MATCH --> REWRITE
+        REWRITE --> VALIDATE
+        VALIDATE --> EXPORT
+    end
+
+    BANK --> ORM[SQLAlchemy]
+    ORM --> SQLITE[(SQLite: local/test)]
+    ORM --> PG[(PostgreSQL 17: containers/hosting)]
+    EXPORT --> FE
 ```
 
-The browser owns workflow state such as which proposed changes the user has
-approved or rejected. The backend owns parsed source data, the experience bank,
-matching, factual validation, approved-change application, and DOCX generation.
-Generated text remains a proposal until it passes validation and receives
-explicit user approval.
+The browser owns the approve/reject interaction. The backend owns source
+parsing, evidence persistence, matching, factual validation, approved-change
+application, and document generation. A proposed change is never treated as
+approved merely because it was generated or validated.
 
-### Request flow
+### End-to-end request flow
 
-1. The user uploads a master résumé to `POST /api/resumes/parse`.
-2. The parser returns structured résumé data, source text, source-section order,
-   and evidence records stored in an experience bank.
-3. The pasted job description is sent to `POST /api/jobs/analyze`.
-4. `POST /api/matches/generate` classifies every requirement as a strong,
-   partial, or missing match and attaches supporting evidence IDs.
-5. `POST /api/rewrites/generate` proposes evidence-linked summary, skills,
+1. `POST /api/resumes/parse` parses a DOCX, preserves source text and section
+   order, and creates an evidence bank.
+2. `POST /api/jobs/analyze` turns a pasted job description into typed fields.
+3. `POST /api/matches/generate` classifies each requirement as `strong`,
+   `partial`, or `missing` and cites evidence IDs.
+4. `POST /api/rewrites/generate` proposes evidence-linked summary, skill,
    experience, and project changes.
-6. `POST /api/rewrites/validate` verifies every factual claim against its cited
-   evidence. Unsupported proposals are rejected with a reason.
-7. The user approves or rejects each valid proposal in the React interface.
-8. `POST /api/resumes/export` reloads authoritative data, applies only approved
-   valid proposals, and returns an editable DOCX.
+5. `POST /api/rewrites/validate` rejects unsupported factual fragments.
+6. The candidate approves or rejects each valid proposal.
+7. `POST /api/resumes/export` reloads authoritative records, revalidates the
+   approved proposals, and generates an editable DOCX.
 
 ### Repository layout
 
 ```text
 .
-|-- src/                         React interface and API client
-|-- backend/
-|   |-- main.py                  FastAPI routes and application lifecycle
-|   |-- config.py                validated environment configuration
-|   |-- middleware.py            request IDs, limits, hosts and rate limits
-|   |-- docx_security.py         bounded upload and OOXML package validation
-|   |-- *.py                     domain services and persistence models
-|   |-- tests/                   pytest suite and synthetic fixtures
-|   `-- requirements*.txt        production and development dependencies
-|-- scripts/docx_visual_smoke.py LibreOffice render smoke test
-|-- Dockerfile.backend
-|-- Dockerfile.frontend
-|-- compose.yaml
-|-- render.yaml                  backend/PostgreSQL deployment example
-|-- vercel.json                  frontend deployment configuration
+|-- src/                              React interface and API client
+|-- backend/                          FastAPI application and domain services
+|   |-- tests/fixtures/               synthetic résumé/job fixtures
+|   `-- requirements*.txt             runtime and development dependencies
+|-- alembic/versions/                 database schema revisions
+|-- alembic.ini                       Alembic configuration
+|-- evaluation/                       annotated ten-role evaluation corpus
+|-- scripts/check_repository_hygiene.py
+|-- scripts/docx_visual_smoke.py
+|-- scripts/validate_deployment_configs.py
+|-- Dockerfile.backend                development and production API targets
+|-- Dockerfile.frontend               Vite-development and Nginx targets
+|-- docker-compose.yml                canonical local-development stack
+|-- docker-compose.production.yml     explicit hardened local stack
+|-- render.yaml                       Render API/PostgreSQL example
+|-- vercel.json                       Vercel frontend example
 `-- .github/workflows/ci.yml
 ```
 
-## Local setup
+## Configuration
+
+The public environment contract consists of these exact unprefixed variables:
+
+| Variable | Development example | Purpose |
+|---|---|---|
+| `DATABASE_URL` | `sqlite:///./resumeforge.db` | SQLAlchemy connection URL. Provider `postgres://` and `postgresql://` URLs are normalized to Psycopg 3. Production must provide PostgreSQL. |
+| `FRONTEND_ORIGIN` | `http://localhost:5173` | One exact browser origin for CORS. `*` is rejected; production requires HTTPS. |
+| `MAX_UPLOAD_SIZE_MB` | `10` | Maximum DOCX upload size, from 1 through 25 MiB. |
+| `TEMP_FILE_TTL_MINUTES` | `30` | Maximum age for stale application temporary files before cleanup. |
+| `RATE_LIMIT_REQUESTS` | `120` | Requests allowed per client in one limiter window. |
+| `RATE_LIMIT_WINDOW_SECONDS` | `60` | Sliding rate-limit window length. |
+| `LOG_LEVEL` | `INFO` | Standard Python log level for structured application logs. |
+
+Production mode fails fast when any public-contract value is missing. The
+production examples also set a restrictive trusted-host list; production
+operators must supply their real API host rather than use a wildcard.
+
+Optional `RESUMEFORGE_*` values are compatibility or advanced tuning controls:
+
+| Variable | Purpose |
+|---|---|
+| `RESUMEFORGE_ENV` | `development`, `test`, or `production`; compatibility name for the runtime environment selector. |
+| `RESUMEFORGE_ALLOWED_HOSTS` | Comma-separated HTTP `Host` allowlist. A leading subdomain wildcard such as `*.onrender.com` is supported; unrestricted `*` is rejected. |
+| `RESUMEFORGE_ENABLE_DOCS` | Enables `/docs`, `/redoc`, and `/openapi.json`; keep false in production. |
+| `RESUMEFORGE_MAX_REQUEST_BYTES` | Total HTTP-body ceiling including multipart overhead. |
+| `RESUMEFORGE_DOCX_MAX_UNCOMPRESSED_BYTES` | Aggregate expanded OOXML size ceiling. |
+| `RESUMEFORGE_DOCX_MAX_ENTRIES` | Maximum ZIP entries in a DOCX package. |
+| `RESUMEFORGE_DOCX_MAX_COMPRESSION_RATIO` | ZIP expansion-ratio ceiling. |
+| `RESUMEFORGE_RATE_LIMIT_MAX_CLIENTS` | Memory bound for the in-process limiter. |
+| `RESUMEFORGE_DATABASE_POOL_SIZE` | PostgreSQL connection-pool baseline. |
+| `RESUMEFORGE_DATABASE_MAX_OVERFLOW` | PostgreSQL pool overflow. |
+| `FORWARDED_ALLOW_IPS` | Immediate proxies Uvicorn may trust for forwarded client data. |
+| `VITE_API_BASE_URL` | Backend origin embedded into a frontend build, or read by Vite during development. |
+
+Reviewable templates keep environments separate:
+
+- `.env.example`: local development with SQLite;
+- `.env.test.example`: isolated synthetic test values;
+- `.env.production.example`: placeholders only, never production credentials;
+- `.env.compose.example`: credentials for the explicit production-style
+  Compose stack.
+
+Only `*.example` templates belong in Git. Real `.env` files, private keys,
+SQLite files, generated résumés, and render output are ignored and rejected by
+CI if tracked.
+
+## Local development
 
 ### Prerequisites
 
-- Node.js 22
-- Python 3.12
-- Optional: Docker Engine with Docker Compose v2
-- Optional for visual DOCX checks: LibreOffice Writer and Poppler
+- Python 3.12;
+- Node.js 22;
+- optionally Docker Engine with Docker Compose v2; and
+- optionally LibreOffice Writer and Poppler for true DOCX render checks.
 
-### Backend
+### Backend and frontend without Docker
 
-From the repository root on Windows:
+From the repository root on Windows PowerShell:
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r backend\requirements-dev.txt
 Copy-Item .env.example .env
+$env:DATABASE_URL = "sqlite:///./resumeforge.db"
+alembic upgrade head
 python -m uvicorn backend.main:app --reload --port 8000 --env-file .env
 ```
 
-On macOS or Linux, activate with `source .venv/bin/activate` and use forward
-slashes. With `uv`, the equivalent setup is:
+If `resumeforge.db` already contains tables from a pre-Alembic version, follow
+the [existing pre-Alembic SQLite database guidance](#existing-pre-alembic-sqlite-databases)
+before running the upgrade.
 
-```powershell
-uv venv --python 3.12
-uv pip install --python .venv\Scripts\python.exe -r backend\requirements-dev.txt
-uv run uvicorn backend.main:app --reload --port 8000 --env-file .env
-```
-
-`http://127.0.0.1:8000/docs` is available in development. Interactive API
-documentation is disabled by default when `RESUMEFORGE_ENV=production`.
-
-### Frontend
-
-In a second terminal:
+In another terminal:
 
 ```powershell
 npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite, normally `http://127.0.0.1:5173`. The development
-server proxies `/api` to `http://127.0.0.1:8000`.
+Open `http://127.0.0.1:5173`. Vite proxies `/api` to
+`http://127.0.0.1:8000`. Development API documentation is at
+`http://127.0.0.1:8000/docs`.
 
-For a production-style frontend check:
+On macOS or Linux, activate with `source .venv/bin/activate` and use forward
+slashes. Do not load `.env.production.example` unchanged; its values are
+deliberately non-deployable placeholders.
+
+### Canonical Docker Compose development stack
+
+The default Compose file is intentionally the development stack. It runs
+PostgreSQL 17, the FastAPI reload server, and the Vite development server:
 
 ```powershell
-npm run typecheck
-npm run build
-npm run preview
+docker compose -f docker-compose.yml up --build --wait
 ```
 
-### Docker Compose
+Open `http://localhost:5173`. The browser calls the published backend at
+`http://localhost:8000`; PostgreSQL is available locally on port `5432` for
+development tools. The backend waits for PostgreSQL, applies `alembic upgrade
+head`, and then starts. Source mounts enable React and FastAPI reload behavior.
+All credentials in this file are low-entropy synthetic local values.
 
-The Compose stack runs the frontend through Nginx, the FastAPI backend, and
-PostgreSQL:
+```powershell
+docker compose -f docker-compose.yml down
+```
+
+Add `--volumes` only when intentionally deleting the local PostgreSQL and
+Node-module volumes.
+
+### Explicit production-style Compose stack
+
+This stack builds the non-root FastAPI image and non-root Nginx frontend, keeps
+the API and database private, and applies migrations with a one-shot service:
 
 ```powershell
 Copy-Item .env.compose.example .env.compose
-docker compose --env-file .env.compose up --build
+# Replace the placeholder password in .env.compose before continuing.
+docker compose --env-file .env.compose -f docker-compose.production.yml up --build --wait
 ```
 
-Open `http://127.0.0.1:8080`. The frontend proxies `/api` to the private
-backend service. Neither the backend nor PostgreSQL is published to the host;
-this preserves the trusted-proxy boundary used for forwarded client addresses.
+Open `http://127.0.0.1:8080`. Browser API requests remain same-origin through
+Nginx, so the stack uses a reserved HTTPS CORS origin rather than granting an
+additional browser origin. If the frontend and API are separated, replace it
+with the actual HTTPS frontend origin. This stack is useful for operational
+testing, but it is not safe for private multi-user hosting until authentication,
+isolation, and retention controls exist.
 
-The containers run as non-root users with read-only root filesystems, dropped
-Linux capabilities, `no-new-privileges`, and bounded temporary filesystems.
-Nginx streams API request bodies without proxy-side buffering so the backend's
-bounded in-memory limit and structured rejection remain authoritative.
-The example Compose password is synthetic; replace it before using persistent
-data. Stop the stack without deleting data with `docker compose down`.
+## Database schema and Alembic
 
-## Environment variables
+Alembic is the schema authority for both SQLite and PostgreSQL. The standard
+root layout is `alembic.ini`, `alembic/env.py`, and the initial revision at
+`alembic/versions/20260731_0001_initial_schema.py`.
 
-`.env.example` contains development-safe values. Production settings fail fast
-when an origin, host, boolean, numeric limit, or environment name is malformed.
-Do not commit `.env`, database credentials, or real candidate résumés.
+Apply and inspect migrations:
 
-| Variable | Default | Purpose |
-|---|---:|---|
-| `DATABASE_URL` | `sqlite:///./resumeforge.db` | SQLAlchemy URL. Plain `postgres://` and `postgresql://` provider URLs are normalized to the Psycopg 3 driver. |
-| `RESUMEFORGE_ENV` | `development` | `development`, `test`, or `production`. Production disables API docs unless explicitly enabled. |
-| `RESUMEFORGE_CORS_ORIGINS` | local Vite origins | Comma-separated exact browser origins. `*` is rejected; non-local production origins must use HTTPS. |
-| `RESUMEFORGE_ALLOWED_HOSTS` | `localhost,127.0.0.1,testserver` | Comma-separated HTTP host allowlist. A leading subdomain wildcard such as `*.onrender.com` is supported. |
-| `RESUMEFORGE_ENABLE_DOCS` | true outside production | Enables `/docs`, `/redoc`, and `/openapi.json`. |
-| `RESUMEFORGE_LOG_LEVEL` | `INFO` | Standard Python logging level for structured JSON logs. |
-| `RESUMEFORGE_MAX_UPLOAD_BYTES` | `10485760` | Maximum bytes read from a résumé file. |
-| `RESUMEFORGE_MAX_REQUEST_BYTES` | `11534336` | Maximum total HTTP request body, including multipart overhead. |
-| `RESUMEFORGE_DOCX_MAX_UNCOMPRESSED_BYTES` | `67108864` | Maximum aggregate uncompressed OOXML package size. |
-| `RESUMEFORGE_DOCX_MAX_ENTRIES` | `2048` | Maximum ZIP entries in a DOCX package. |
-| `RESUMEFORGE_DOCX_MAX_COMPRESSION_RATIO` | `250` | Maximum accepted package/entry compression ratio. |
-| `RESUMEFORGE_RATE_LIMIT_REQUESTS` | `120` | API requests allowed per client during one window. |
-| `RESUMEFORGE_RATE_LIMIT_WINDOW_SECONDS` | `60` | Sliding rate-limit window in seconds. |
-| `RESUMEFORGE_RATE_LIMIT_MAX_CLIENTS` | `10000` | Memory bound for tracked client buckets. |
-| `RESUMEFORGE_DATABASE_POOL_SIZE` | `5` | PostgreSQL connection-pool baseline. Ignored by SQLite. |
-| `RESUMEFORGE_DATABASE_MAX_OVERFLOW` | `10` | PostgreSQL pool overflow. Ignored by SQLite. |
-| `FORWARDED_ALLOW_IPS` | Uvicorn default | Uvicorn proxy allowlist used by the backend container command. |
-| `PORT` | `8000` | Backend container listen port. |
-| `VITE_API_BASE_URL` | empty | Backend origin embedded at frontend build time. Empty means same-origin `/api`. |
+```powershell
+$env:DATABASE_URL = "sqlite:///./resumeforge.db"
+alembic upgrade head
+alembic current
+alembic heads
+```
 
-The application uses `scope["client"]` for logging and rate limiting and never
-reinterprets `X-Forwarded-For` itself. The backend container enables Uvicorn's
-proxy handling, which updates that scope only when the immediate peer matches
-`FORWARDED_ALLOW_IPS`. A value of `*` is safe only when the application port
-cannot be reached without passing through the trusted platform proxy, as in the
-included Compose and Render examples. Use explicit proxy addresses in other
-network topologies.
+For PostgreSQL, set `DATABASE_URL` to a Psycopg SQLAlchemy URL such as
+`postgresql+psycopg://USER:PASSWORD@HOST:5432/DATABASE`, then run the same
+commands. To propose a schema change:
+
+```powershell
+alembic revision --autogenerate -m "describe the schema change"
+alembic upgrade head
+```
+
+Always review autogenerated operations and test the revision on both SQLite
+and PostgreSQL before merging. Render uses `alembic upgrade head` as its
+pre-deploy command; the production Compose stack runs the same command before
+starting the API.
+
+### Existing pre-Alembic SQLite databases
+
+The initial revision creates the complete schema and intentionally does not
+silently adopt tables created by older `Base.metadata.create_all()` versions.
+Running `alembic upgrade head` directly against such a database will report
+that tables already exist.
+
+For disposable local data, keep the old file as a backup, change
+`DATABASE_URL` to a new SQLite filename, and run `alembic upgrade head` against
+the new database. If existing records must be retained, back up the database,
+compare every table, column, index, uniqueness rule, and foreign key with the
+initial revision, and only then use `alembic stamp head`. Stamping records a
+migration state without changing the schema; never use it to bypass an
+unreviewed mismatch.
+
+### Migration rollback policy
+
+Do not use `alembic downgrade -1` as a routine production rollback. The initial
+revision's downgrade drops application tables and their data. Before rolling
+back an application release, first check whether its migrations are backward
+compatible. Prefer the provider's application-version rollback when the schema
+is compatible; otherwise restore a verified database backup or ship a reviewed
+forward migration. Back up and test restoration before every destructive
+schema operation.
 
 ## API
 
-All responses are UTF-8 JSON except the DOCX export. Each response contains an
-`X-Request-ID`; a valid caller-provided ID is preserved, otherwise the backend
-creates one. Errors use a stable envelope:
+All application responses are UTF-8 JSON except DOCX export. Responses include
+an `X-Request-ID`; errors use a stable structured envelope without exposing
+unexpected exception text.
 
-```json
-{
-  "error": {
-    "code": "request_validation_error",
-    "message": "The request did not pass validation.",
-    "details": []
-  },
-  "message": "The request did not pass validation.",
-  "request_id": "9136f626-5b5c-4384-948c-46cbffea8d8a"
-}
-```
+### Health endpoints
 
-The top-level `message` remains for the current frontend. Logs are one JSON
-object per line and include request ID, method, path, status, and duration
-without recording résumé or job-description content.
+- `GET /health/live` checks only that the API process can answer. Container
+  liveness checks use this path, so a database outage does not restart a
+  healthy process.
+- `GET /health/ready` runs a database probe and returns `503` until the service
+  can accept real traffic. Hosted readiness checks use this path.
+- `GET /api/health` remains a compatibility endpoint for older clients.
 
-### `GET /api/health`
+### Tailoring endpoints
 
-Runs `SELECT 1` against the configured database. Returns HTTP `200` with
-application and database status when ready, or structured HTTP `503` when the
-database is unavailable. Container and hosted health checks use this endpoint.
+| Endpoint | Input and result |
+|---|---|
+| `POST /api/resumes/parse` | Multipart `.docx` upload; returns the validated structured résumé, original text/order, evidence records, and experience-bank ID. |
+| `POST /api/jobs/analyze` | Pasted job description; returns title, company when available, required/preferred skills, responsibilities, education/experience requirements, tools, soft skills, and emphasis. |
+| `POST /api/matches/generate` | Experience-bank ID and analysis; returns strong/partial/missing classifications, evidence IDs, explanations, and confidence. |
+| `POST /api/rewrites/generate` | Structured résumé, evidence bank, analysis, and matches; returns evidence-cited proposals and rejected proposals without mutating the master résumé. |
+| `POST /api/rewrites/validate` | Proposals and experience bank; returns claim-level validation errors and, when requested, an approved-only preview. |
+| `POST /api/resumes/export` | Persisted résumé references, proposals, and approved IDs; reloads, revalidates, applies only approved valid changes, and returns editable DOCX. |
 
-### `POST /api/resumes/parse`
-
-Accepts `multipart/form-data` with a `file` field. The filename must end in
-`.docx` and the part must use the official
-`application/vnd.openxmlformats-officedocument.wordprocessingml.document` MIME
-type.
-
-The outer middleware rejects a body that exceeds the total request limit before
-multipart parsing. Starlette's upload spool threshold is set to that same
-bounded value, so accepted and rejected résumé bodies stay in memory rather
-than rolling to an operating-system temporary file. The route then reads in
-bounded chunks, rejects a file that exceeds its narrower upload limit, and
-validates the ZIP/OOXML structure before `python-docx` parses it. It rejects
-unsafe paths, encrypted or duplicate entries, macros, malformed
-relationships/content types, excessive expansion, and bad CRCs. The upload is
-closed in a `finally` block on every route outcome.
-
-Returns:
-
-- `resume`: contact information, summary, skills, experience, education,
-  projects, original text, and original section order;
-- `evidence_records`: immutable, addressable résumé facts; and
-- `experience_bank_id`: identifier used by matching and rewriting requests.
-
-### `POST /api/jobs/analyze`
-
-Accepts:
-
-```json
-{
-  "description": "Full pasted job description"
-}
-```
-
-Returns a structured analysis with job title and company when detectable,
-required and preferred skills, responsibilities, education and experience
-requirements, tools and technologies, soft skills, and repeated/emphasized
-requirements.
-
-### `POST /api/matches/generate`
-
-Accepts an experience-bank identifier and structured job analysis. Returns one
-`strong`, `partial`, or `missing` match per requirement with supporting evidence
-IDs, an explanation, priority, confidence, and aggregate coverage score. A
-strong match requires direct evidence.
-
-### `POST /api/rewrites/generate`
-
-Accepts a parsed résumé, experience-bank identifier, job analysis, and match
-results. Returns evidence-referenced summary, skills-order, experience-bullet,
-and project-selection proposals plus proposals rejected during generation. It
-does not mutate the master résumé or imply approval.
-
-### `POST /api/rewrites/validate`
-
-Accepts proposals and the relevant experience-bank identifier. Returns
-proposal-level validation results and identifies each unsupported factual
-fragment. When a résumé is supplied, the tailored preview includes only
-approved, valid proposals.
-
-### `POST /api/resumes/export`
-
-Accepts the persisted résumé identifiers, proposed rewrites, and approved
-proposal IDs. The backend reloads authoritative data, revalidates the effective
-values, applies only approved valid changes, and returns an editable DOCX as
-`application/vnd.openxmlformats-officedocument.wordprocessingml.document`.
-Unknown, rejected, unapproved, or invalid proposal IDs are not applied.
+The parser accepts the official DOCX MIME type. Request limits are enforced
+before and during multipart processing, and OOXML packages are checked for
+unsafe paths, encryption, macros, duplicate entries, malformed relationships,
+unsafe XML entity/doctype declarations, excessive expansion, compression
+bombs, and CRC failures.
 
 ## Data models
 
-Pydantic validates the API layer with extra fields forbidden. SQLAlchemy uses
-portable column types for SQLite and PostgreSQL.
+Pydantic models validate API boundaries and reject unexpected fields.
+SQLAlchemy models use portable types so PostgreSQL can replace SQLite without
+changing domain objects.
 
-### Parsed résumé
-
-- contact information;
-- professional summary;
-- ordered skills;
-- experience records with employer, role, dates, and source bullets;
-- education and project records;
-- complete original text; and
-- original semantic sections and source order.
-
-### Experience bank and evidence
-
-An experience bank belongs to one parsed résumé and contains normalized
-evidence records. Every record has a stable ID, type, faithful source text,
-source section, optional parent record, ordering, and directness. Skills link to
-one or more experience, project, accomplishment, or education records instead
-of existing as unsupported keywords.
-
-### Job analysis and requirement match
-
-A job analysis stores identity fields and typed requirement collections.
-Repetition and emphasis are explicit. Each match stores the requirement,
-status, priority, evidence IDs, explanation, and bounded confidence score.
-Missing matches contain no evidence IDs; partial matches identify both related
-evidence and the remaining gap.
-
-### Rewrite proposal and validation result
-
-A proposal has a stable ID, target section, operation, original value, proposed
-value, and supporting evidence IDs. Approval is separate from generation.
-Validation records whether the proposal is supported, which evidence was
-checked, and a clear error for each unsupported claim fragment.
+- **Parsed résumé:** contact details, summary, ordered skills, experience,
+  education, projects, complete source text, and original semantic order.
+- **Experience bank:** stable evidence records with source text, section,
+  parent record, order, and directness. Every stored skill links to one or more
+  experience, project, accomplishment, or education records.
+- **Job analysis:** typed requirement collections plus repetition and emphasis.
+- **Requirement match:** requirement, `strong`/`partial`/`missing` status,
+  priority, supporting evidence IDs, explanation, and bounded confidence.
+- **Rewrite proposal:** stable proposal ID, target, operation, original and
+  proposed values, and supporting evidence IDs. Approval is separate.
+- **Validation result:** supported status, evidence checked, and an explicit
+  error for each unsupported claim fragment.
 
 ## Truthfulness safeguards
 
-ResumeForge treats the uploaded master résumé as the only source of candidate
-facts.
+The uploaded master résumé is the only source of candidate facts.
 
-- Every skill in the experience bank links to source evidence.
-- Strong matches require exact, contextual evidence—not employer/project
-  headers, declared-only skills, negated statements, or loose similarity.
-- Every proposed factual statement cites one or more evidence records.
-- Unsupported claims are rejected before they can be approved.
-- Metrics, tools, responsibilities, credentials, education, and tenure cannot
-  be introduced unless present in the cited source.
+- Strong matches require direct contextual evidence.
+- Every generated factual statement must cite one or more evidence records.
+- Metrics, tools, duties, credentials, education, and tenure cannot be added
+  unless they appear in the cited source.
 - Validation preserves numbers, qualifiers, negation, ownership, and source
   entry boundaries.
-- Export reloads persisted data and revalidates effective structured values
-  rather than trusting a client-supplied validation result.
-- Missing requirements remain visible as gaps.
-- Approval is explicit and proposal-specific.
+- Unsupported claims are rejected before approval.
+- Missing requirements remain visible rather than being papered over.
+- Export reloads authoritative records and revalidates effective values instead
+  of trusting a client-supplied validation result.
+- Unknown, rejected, invalid, or unapproved proposal IDs are not applied.
 - Original text and section order remain available for provenance.
 
-These controls reduce hallucination risk but do not replace human review.
-Candidates should verify every final statement before using an export.
+These controls reduce hallucination risk; they do not replace the candidate's
+final review.
 
-## Production and security notes
+## Privacy and security
 
-- CORS is an exact browser-origin allowlist; it is not an authentication
-  mechanism.
-- Host validation blocks unexpected `Host` headers before route processing.
-- Uploads have both HTTP-body and file-byte limits. DOCX packages also have
-  entry, expanded-size, compression-ratio, path, relationship, content-type,
-  encryption, macro, and integrity checks.
-- Uploaded bytes and generated documents are processed in bounded memory; the
-  configured multipart spool threshold prevents upload temp files. PostgreSQL
-  or SQLite stores structured résumé/evidence JSON, so database backup,
-  retention, access control, and encryption are operator responsibilities.
-- API errors are structured and do not expose exception text for unexpected
-  failures. Logs omit request bodies and candidate content.
-- The included sliding-window limiter is bounded but process-local. Keep one
-  application worker, as the example does, or replace it with a shared
-  gateway/Redis limiter before scaling to multiple workers or instances.
-- Readiness checks include the database, while container liveness uses the same
-  endpoint. A prolonged database outage therefore marks the backend unhealthy.
-- The application has no user authentication or record-level authorization.
-  Do not expose a shared instance containing private résumés to untrusted users.
+- Cross-origin browser requests with an `Origin` outside `FRONTEND_ORIGIN` are
+  rejected, while same-origin proxy traffic and non-browser clients without an
+  `Origin` remain supported. CORS and trusted-host checks are not authentication
+  or authorization.
+- Application logs include request metadata and IDs, not résumé or
+  job-description bodies. Unknown URLs are labeled `unmatched`; the included
+  Nginx access log records a bounded route label rather than query strings,
+  arbitrary URL text, or full request lines.
+- Upload, request, archive-expansion, entry-count, and compression-ratio limits
+  are independently enforced.
+- Temporary-file cleanup is bounded by `TEMP_FILE_TTL_MINUTES`; abrupt process
+  or host failure can still leave data requiring operator cleanup.
+- Structured résumé and evidence data resides in the configured database.
+  Encryption, backups, deletion, regional storage, and incident response are
+  operator responsibilities.
+- The included rate limiter is bounded but process-local. The production image
+  deliberately runs one API worker. Use a shared gateway or Redis-backed
+  limiter before adding workers or instances.
+- Trust `FORWARDED_ALLOW_IPS=*` only when the API port is private behind the
+  platform proxy, as in the production examples.
+- There is no authentication, per-user authorization, tenant isolation, or
+  record-retention policy. Public demos must use only the synthetic fixtures in
+  this repository.
 
-## Testing
+## Testing and evaluation
 
-Install dependencies, then run:
+Run the local checks after installing development dependencies:
 
 ```powershell
+python -m compileall -q backend alembic scripts
 python -m pytest backend\tests -q
+python -m pytest backend\tests\test_evaluation.py -q
+npm ci
 npm run typecheck
 npm run build
+python scripts\check_repository_hygiene.py
+python scripts\validate_deployment_configs.py
 ```
 
-The backend suite covers:
+The tests cover résumé parsing, source-order preservation, requirement
+extraction, strong/partial/missing matching, unsupported-claim rejection,
+relational and metric safeguards, approved-only application, migration/config
+hardening, temporary-file behavior, and editable DOCX generation. Fixtures use
+fictional candidates, reserved telephone numbers, synthetic organizations, and
+non-routable example addresses.
 
-- DOCX parsing and source-order preservation;
-- structured requirement extraction;
-- strong, partial, and missing matching;
-- unsupported-claim rejection;
-- metric, negation, ownership, relational-claim, and cross-entry safeguards;
-- evidence-bank and structured-value spoofing paths;
-- approved-only change application; and
-- editable DOCX generation and reopening.
+The ten-role evaluation regression exercises Help Desk Analyst, Software
+Engineer, Data Analyst, BI Analyst, Junior Data Engineer, IT Systems Analyst,
+Operations Analyst, Full-Stack Developer, Cybersecurity Analyst, and Technical
+Support Engineer. It measures requirement extraction, evidence attribution,
+unsupported-claim rejection, false strong matches, annotated match accuracy,
+traceability, timing, and DOCX generation. Committed reports under
+[`evaluation/reports`](evaluation/reports) use only the synthetic Alex Morgan
+fixture; they must never be described as an evaluation of a real user.
 
-Fixtures under `backend/tests/fixtures` contain fictional names, organizations,
-schools, reserved telephone numbers, and `.example.test` addresses. Tests use a
-temporary SQLite database and do not read or modify the development database.
-
-### Evaluation harness
-
-The deterministic evaluation harness runs the same parser, analyzer, matcher,
-rewriter, validator, approval application, and DOCX exporter as the API against
-an annotated ten-role corpus:
-
-```powershell
-python -m backend.evaluation path\to\resume.docx `
-  --report-dir .artifacts\evaluation `
-  --emit-docx
-```
-
-On macOS or Linux, use forward slashes and `\` for line continuation.
-`--corpus path/to/corpus.json` can replace the default
-`evaluation/corpus.json`. `--emit-docx` writes all ten tailored documents under
-the report directory for office-renderer review. The harness always writes
-machine-readable JSON and a Markdown review report.
-
-The default corpus covers Help Desk Analyst, Software Engineer, Data Analyst,
-BI Analyst, Junior Data Engineer, IT Systems Analyst, Operations Analyst,
-Full-Stack Developer, Cybersecurity Analyst, and Technical Support Engineer.
-Its metrics are:
-
-- requirement extraction accuracy: annotated key requirements found in the
-  structured analysis;
-- evidence attribution accuracy: annotated requirements linked to
-  candidate-owned evidence from an expected source;
-- unsupported-claim rejection rate: deliberately adversarial claims rejected;
-- false strong-match rate: generated strong matches that lack annotated direct
-  evidence;
-- DOCX generation success: outputs that reopen as readable, editable OOXML;
-- average per-role processing time for the core tailoring workflow;
-- displayed generated claims with valid supporting evidence, whose target is
-  always 100%; and
-- annotated match-level accuracy for strong, partial, and missing labels.
-
-The corpus also records role-by-role qualitative checks for project selection,
-experience emphasis, irrelevant-content removal, truthfulness, structural page
-estimate, and terminology coverage. Structural page counts are estimates until
-LibreOffice or another office renderer paginates the emitted files.
-
-The current committed baseline uses only the fictional
-`backend/tests/fixtures/resumes/alex_morgan_resume.json` source. Review its
-latest results in
-[`evaluation/reports/alex_morgan_resume-evaluation.md`](evaluation/reports/alex_morgan_resume-evaluation.md)
-or the corresponding
-[`evaluation/reports/alex_morgan_resume-evaluation.json`](evaluation/reports/alex_morgan_resume-evaluation.json);
-those committed reports, rather than README percentages, are authoritative.
-The actual user's résumé was not available for this evaluation and no report
-should describe the synthetic Alex Morgan fixture as a real user's résumé.
-Annotations are candidate-specific, so evaluating another résumé requires a
-matching annotated corpus before attribution and relevance scores are treated
-as ground truth.
-
-For a true render smoke test, install LibreOffice Writer and Poppler, then run:
+For true pagination and visual inspection, install LibreOffice Writer and
+Poppler and run:
 
 ```powershell
 python scripts\docx_visual_smoke.py --output-dir .artifacts\docx-smoke
 ```
 
-The script builds the synthetic Alex Morgan master DOCX, runs the real
-evaluation/tailoring/export path for all ten annotated roles, and reopens every
-output to verify editability. It batch-renders the ten DOCX files with one
-LibreOffice process, requires each result to remain within one or two pages,
-checks identity and core section text with Poppler, and emits a first-page PNG
-plus a JSON summary for every role.
+The script runs all ten roles, reopens each DOCX for editability, renders with
+LibreOffice, verifies text with Poppler, enforces a one-to-two-page target, and
+writes per-role PNG/JSON evidence. A separate Microsoft Word audit is recorded
+in
+[`evaluation/reports/microsoft-word-office-audit.json`](evaluation/reports/microsoft-word-office-audit.json).
 
-GitHub Actions performs backend tests, Python compilation, frontend typecheck
-and build, the ten-role LibreOffice render smoke test, Vercel and Render
-provider-schema validation, Docker Compose model validation, and both container
-builds. It uploads the synthetic master, ten DOCX/PDF/PNG result sets, per-role
-summaries, and aggregate smoke report for 14 days.
+### Continuous integration
+
+Pull requests and pushes to `main` run:
+
+- a deterministic tracked-artifact gate that recognizes database and document
+  signatures even after extension renaming, plus a Gitleaks secret scan;
+- Python compilation, SQLite migration, and a real PostgreSQL 17
+  `alembic upgrade head`;
+- the full backend suite and explicit ten-role evaluation regression;
+- frontend dependency installation, typecheck, and production build;
+- Vercel, Render, and both Compose schema/config checks;
+- non-root production backend and frontend image builds, including an
+  `nginx -t` validation of the production proxy configuration;
+- a live production-Compose smoke test of the non-root Nginx frontend, proxied
+  API readiness, migrations, and PostgreSQL; and
+- the ten-document LibreOffice/Poppler render smoke, with evidence retained as
+  a short-lived CI artifact.
+
+CI contains no deployment credentials and performs no deployment.
 
 ## Deployment examples
 
@@ -472,61 +432,86 @@ No deployment is performed by this repository.
 
 ### Vercel frontend
 
-`vercel.json` configures the Vite build, SPA fallback, immutable asset caching,
-and baseline security headers. In the Vercel project:
+`vercel.json` defines the Vite build, SPA fallback, immutable hashed assets, and
+baseline response headers.
 
-1. Set `VITE_API_BASE_URL` to the HTTPS backend origin, without a trailing
-   slash.
-2. Build a frontend deployment.
-3. Set the backend `RESUMEFORGE_CORS_ORIGINS` to the exact production frontend
-   origin. Add preview origins explicitly only when they are needed.
+1. Import the repository as a Vite project.
+2. Set `VITE_API_BASE_URL` to the HTTPS API origin without a trailing slash.
+3. Deploy the frontend.
+4. Set the API's `FRONTEND_ORIGIN` to the exact deployed origin and include the
+   API hostname plus `127.0.0.1` in `RESUMEFORGE_ALLOWED_HOSTS`; loopback is
+   required by the image liveness probe.
 
-Because Vite variables are embedded during build, changing
-`VITE_API_BASE_URL` requires a new frontend deployment.
+Vite embeds `VITE_API_BASE_URL` at build time, so changing it requires a new
+frontend build. Add preview origins only when explicitly needed; one production
+API instance accepts one `FRONTEND_ORIGIN` under the primary contract.
 
 ### Render backend and PostgreSQL
 
-`render.yaml` is a Blueprint example for the backend container and a private
-PostgreSQL 17 database. It uses a database-backed readiness check and
-check-gated automatic deploys. `RESUMEFORGE_CORS_ORIGINS` is deliberately
-unspecified (`sync: false`) so Render requires the operator to provide the exact
-Vercel origin.
+`render.yaml` defines a non-root Docker web service and private PostgreSQL 17.
+The Blueprint runs `alembic upgrade head` as a pre-deploy command and checks
+`/health/ready` before routing traffic.
 
-The example selects paid `starter` web and `basic-256mb` database plans. Review
-current Render pricing and region/data-retention requirements before creating a
-Blueprint. If a custom backend domain is added, append its hostname to
-`RESUMEFORGE_ALLOWED_HOSTS`.
+1. Create the Blueprint but do not deploy until CI passes.
+2. Provide the exact Vercel HTTPS origin for the unsynchronized
+   `FRONTEND_ORIGIN` value.
+3. Review the generated database connection, plan, region, backup, and
+   retention settings.
+4. If using a custom API domain, add that hostname to
+   `RESUMEFORGE_ALLOWED_HOSTS` while retaining `127.0.0.1` for liveness.
+5. Smoke-test with a synthetic résumé, then inspect logs for request IDs and the
+   absence of candidate content.
 
-Before any hosted use:
+Render supplies `DATABASE_URL` from the managed database. The API image binds
+to the platform `PORT` and intentionally remains a single worker.
 
-- require successful CI checks;
-- confirm `/api/health` against the hosted PostgreSQL database;
-- test CORS from the exact frontend origin;
-- upload only a synthetic DOCX and complete parse-to-export smoke testing;
-- inspect logs to confirm request IDs without résumé content; and
-- define database backup, retention, deletion, access, and incident policies.
+### Railway backend
+
+Railway can build the repository's final `production` stage from
+`Dockerfile.backend` and attach a PostgreSQL service. Configure the same exact
+public environment contract, set `RESUMEFORGE_ENV=production`, set
+`RESUMEFORGE_ALLOWED_HOSTS` to `127.0.0.1` plus the assigned API hostname, keep API docs off, use
+`alembic upgrade head` as the pre-deploy/release command, and configure
+`/health/ready` as the service health path. Confirm the provider's generated
+`DATABASE_URL` is available to both the pre-deploy command and application.
+Keep the frontend on Vercel or another HTTPS static host and use its exact
+origin for `FRONTEND_ORIGIN`.
+
+Before any hosted use, verify backups/restoration, schema compatibility, CORS,
+trusted hosts, synthetic parse-to-export behavior, log redaction, and an
+explicit deletion/retention policy. Until authentication and isolation are
+implemented, do not use a hosted instance for private résumés.
+
+## Verification boundaries
+
+Docker Engine/Compose, `psql`, LibreOffice, and Poppler were not available in
+the Windows implementation workspace. Their checks are therefore not claimed
+as local successes: CI is configured to run PostgreSQL migrations, production
+image builds, the live Compose smoke, and LibreOffice/Poppler rendering. Local
+Python tests, frontend checks, compilation, and provider-schema validation can
+be run with the commands above; deployment provider credentials were neither
+requested nor used. Google Docs import/rendering was not independently audited
+in this workspace.
 
 ## Current limitations
 
-- Only `.docx` master résumés using the official MIME type are accepted; PDF,
-  images, and legacy `.doc` are out of scope.
-- Unusual tables, text boxes, columns, headers, or custom layouts may not map
+- Only editable `.docx` master résumés using the official MIME type are
+  accepted; PDF, image, and legacy `.doc` input is out of scope.
+- Text boxes, columns, headers, and highly customized layouts may not map
   cleanly to semantic sections.
-- Requirement extraction is deterministic and may need user correction for
+- Deterministic requirement extraction can require user correction for
   ambiguous job descriptions.
-- Matching is evidence/text based; it cannot prove real-world proficiency or
-  infer unstated transferable skills.
-- Rewriting is intentionally conservative when source bullets lack detail.
-- Export prioritizes editable, professional structure over pixel-perfect source
+- Evidence matching cannot prove real-world proficiency or infer unstated
+  transferable skills.
+- Conservative rewriting can be sparse when the source résumé lacks detail.
+- Export favors editable professional structure over pixel-perfect source
   design reproduction.
-- Database tables are created at application startup. Alembic migrations are
-  not yet included, so schema upgrades require an explicit migration process
-  before storing durable production data.
-- The in-process rate limiter is not distributed across workers or instances.
-- There is no authentication, multi-user isolation, authorization, encryption
-  key management, antivirus/content-disarm service, or automated data-retention
-  workflow.
-- Vercel and Render configuration is provided, but no service has been deployed
-  or operationally monitored.
-- Users and operators remain responsible for privacy, factual verification,
-  accessibility, hiring-platform compatibility, and applicable law.
+- The in-process rate limiter is not distributed, so horizontal scaling is not
+  yet supported safely.
+- There is no authentication, authorization, tenant isolation, record-retention
+  automation, encryption-key management, antivirus/content-disarm service, or
+  operational monitoring.
+- Vercel, Render, Railway, and Compose configurations are examples; no hosted
+  service has been deployed by this repository.
+- Users and operators remain responsible for privacy, accessibility, factual
+  verification, hiring-platform compatibility, and applicable law.

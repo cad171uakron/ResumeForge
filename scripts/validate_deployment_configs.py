@@ -17,6 +17,10 @@ COMPOSE_SCHEMA_URL = (
 )
 RENDER_SCHEMA_URL = "https://render.com/schema/render.yaml.json"
 VERCEL_SCHEMA_URL = "https://openapi.vercel.sh/vercel.json"
+COMPOSE_FILENAMES = (
+    "docker-compose.yml",
+    "docker-compose.production.yml",
+)
 
 
 def fetch_schema(url: str) -> dict:
@@ -57,15 +61,16 @@ def validate_render() -> None:
 
 def validate_compose() -> None:
     schema = fetch_schema(COMPOSE_SCHEMA_URL)
-    configuration = YAML(typ="safe").load(
-        (PROJECT_ROOT / "compose.yaml").read_text(encoding="utf-8")
-    )
     validator_class = validator_for(schema)
     validator_class.check_schema(schema)
-    report_errors(
-        "compose.yaml",
-        validator_class(schema).iter_errors(configuration),
-    )
+    for filename in COMPOSE_FILENAMES:
+        configuration = YAML(typ="safe").load(
+            (PROJECT_ROOT / filename).read_text(encoding="utf-8")
+        )
+        report_errors(
+            filename,
+            validator_class(schema).iter_errors(configuration),
+        )
 
 
 def validate_vercel() -> None:

@@ -7,18 +7,15 @@ from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
-from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.formparsers import MultiPartParser
 
 from .config import settings
-from .database import Base, engine, get_db
+from .database import Base, database_is_ready, engine, get_db
 from .docx_export import generate_resume_docx
 from .docx_security import (
     DOCX_MEDIA_TYPE,
     UploadTooLargeError,
-    read_upload_limited,
     validate_docx_package,
 )
 from .errors import install_exception_handlers
@@ -59,25 +56,51 @@ from .schemas import (
     RewritesValidateRequest,
     RewritesValidateResponse,
 )
+from .temporary_files import (
+    StagedUpload,
+    cleanup_abandoned_uploads,
+    delete_staged_upload,
+    stage_docx_upload,
+)
 
 
 logger = configure_logging(settings.log_level)
 
-# Starlette normally rolls larger UploadFile parts to the host temp directory
-# before the route can inspect them. The outer body-size middleware caps the
-# entire request, so using that same bounded value as the spool threshold keeps
-# accepted and rejected résumé bodies in memory. Fail closed if a future
-# Starlette release removes the control this policy depends on.
+# Prevent Starlette from first creating an uncontrolled spool file. The route
+# streams the bounded UploadFile into ResumeForge's randomized temporary area
+# and guarantees deletion after parsing.
 if not hasattr(MultiPartParser, "spool_max_size"):
     raise RuntimeError(
-        "The installed Starlette version cannot enforce in-memory uploads."
+        "The installed Starlette version cannot enforce bounded uploads."
     )
 MultiPartParser.spool_max_size = settings.max_request_bytes
 
 
+def _cleanup_expired_uploads(event: str) -> None:
+    try:
+        removed = cleanup_abandoned_uploads(
+            ttl_minutes=settings.temp_file_ttl_minutes
+        )
+    except OSError:
+        logger.warning(
+            "Temporary upload cleanup could not complete.",
+            extra={
+                "event": f"{event}_failed",
+                "error_category": "temporary_file_error",
+            },
+        )
+        return
+    logger.info(
+        "Temporary upload cleanup completed.",
+        extra={"event": event, "files_removed": removed},
+    )
+
+
 @asynccontextmanager
 async def lifespan(application: FastAPI):
-    Base.metadata.create_all(bind=engine)
+    if settings.environment != "production":
+        Base.metadata.create_all(bind=engine)
+    _cleanup_expired_uploads("temporary_upload_startup_cleanup")
     logger.info(
         "ResumeForge API started.",
         extra={
@@ -90,6 +113,7 @@ async def lifespan(application: FastAPI):
     try:
         yield
     finally:
+        _cleanup_expired_uploads("temporary_upload_shutdown_cleanup")
         engine.dispose()
         logger.info(
             "ResumeForge API stopped.",
@@ -142,6 +166,7 @@ app.add_middleware(
 app.add_middleware(
     RequestContextMiddleware,
     logger=logger,
+    hsts_enabled=settings.environment == "production",
 )
 
 
@@ -204,22 +229,32 @@ def _resolve_evidence(
     raise HTTPException(status_code=422, detail="An evidence source is required.")
 
 
+@app.get("/health/live", summary="Check process liveness")
+def liveness_check() -> dict[str, str]:
+    return {
+        "status": "ok",
+        "version": settings.app_version,
+    }
+
+
 @app.get(
-    "/api/health",
+    "/health/ready",
     summary="Check application and database readiness",
 )
-def health_check(db: Session = Depends(get_db)) -> dict[str, str]:
-    try:
-        db.execute(text("SELECT 1"))
-    except SQLAlchemyError as exc:
+@app.get("/api/health", include_in_schema=False)
+def readiness_check(db: Session = Depends(get_db)) -> dict[str, str]:
+    if not database_is_ready(db):
         logger.error(
             "Database readiness check failed.",
-            extra={"event": "health_check_failed"},
+            extra={
+                "event": "health_check_failed",
+                "error_category": "database_unavailable",
+            },
         )
         raise HTTPException(
             status_code=503,
             detail="Database readiness check failed.",
-        ) from exc
+        )
     return {
         "status": "ok",
         "database": "ok",
@@ -237,6 +272,7 @@ async def parse_resume(
     db: Session = Depends(get_db),
 ) -> ResumeParseResponse:
     filename = file.filename or "resume.docx"
+    staged_upload: StagedUpload | None = None
     try:
         if not filename.casefold().endswith(".docx"):
             raise HTTPException(
@@ -252,7 +288,12 @@ async def parse_resume(
                     f"{DOCX_MEDIA_TYPE}."
                 ),
             )
-        content = await read_upload_limited(file, settings.max_upload_bytes)
+        _cleanup_expired_uploads("temporary_upload_request_cleanup")
+        staged_upload = await stage_docx_upload(
+            file,
+            max_bytes=settings.max_upload_bytes,
+        )
+        content = staged_upload.path.read_bytes()
         validate_docx_package(content, settings)
         resume = parse_resume_docx(
             content,
@@ -266,7 +307,24 @@ async def parse_resume(
     except ValueError as exc:
         db.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        raise
     finally:
+        if staged_upload is not None:
+            try:
+                delete_staged_upload(staged_upload.path)
+            except OSError:
+                logger.warning(
+                    "Temporary upload deletion could not complete.",
+                    extra={
+                        "event": "temporary_upload_delete_failed",
+                        "error_category": "temporary_file_error",
+                    },
+                )
         await file.close()
     return ResumeParseResponse(
         resume_id=resume.id,
@@ -370,9 +428,9 @@ def _safe_export_filename(request: ResumeExportRequest, resume: ParsedResume) ->
         requested = "_".join(parts)
     requested = re.sub(r"[^A-Za-z0-9._ -]+", "", requested).strip(" .")
     requested = re.sub(r"\s+", "_", requested) or "Resume"
-    if not requested.casefold().endswith(".docx"):
-        requested += ".docx"
-    return requested[:180]
+    stem = requested[:-5] if requested.casefold().endswith(".docx") else requested
+    stem = stem[:175].rstrip(" ._") or "Resume"
+    return f"{stem}.docx"
 
 
 @app.post(

@@ -24,6 +24,7 @@ from backend.middleware import (
     RateLimitMiddleware,
     RequestContextMiddleware,
     SlidingWindowRateLimiter,
+    StructuredCORSMiddleware,
 )
 
 
@@ -42,8 +43,12 @@ def _assert_structured_error(
     return payload
 
 
-def _minimal_docx(*, extra_part: str | None = None) -> bytes:
-    content_types = (
+def _minimal_docx(
+    *,
+    extra_part: str | None = None,
+    content_types: str | None = None,
+) -> bytes:
+    content_types = content_types or (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
         '<Override PartName="/word/document.xml" '
@@ -184,6 +189,35 @@ def test_disguised_zip_is_rejected_as_invalid_docx(
         code="http_422",
     )
     assert "valid docx" in payload["message"].casefold()
+
+
+def test_docx_xml_entity_declarations_return_a_validation_error(
+    client: TestClient,
+) -> None:
+    hostile_content_types = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<!DOCTYPE Types [<!ENTITY resume "private candidate text">]>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        "&resume;"
+        "</Types>"
+    )
+    response = client.post(
+        "/api/resumes/parse",
+        files={
+            "file": (
+                "hostile.docx",
+                _minimal_docx(content_types=hostile_content_types),
+                DOCX_MEDIA_TYPE,
+            )
+        },
+    )
+
+    payload = _assert_structured_error(
+        response,
+        status_code=422,
+        code="http_422",
+    )
+    assert payload["message"] == "The uploaded file is not a valid DOCX package."
 
 
 @pytest.mark.parametrize(
@@ -401,6 +435,44 @@ def test_cors_allows_configured_origin_and_rejects_unknown_origin(
     assert denied.json()["error"]["code"] == "cors_preflight_rejected"
     assert denied.json()["request_id"] == denied.headers["x-request-id"]
     assert "access-control-allow-origin" not in denied.headers
+
+    denied_simple_request = client.post(
+        "/api/jobs/analyze",
+        headers={"Origin": "https://attacker.example"},
+        json={"description": "Synthetic SQL analyst role."},
+    )
+    assert denied_simple_request.status_code == 403
+    assert (
+        denied_simple_request.json()["error"]["code"]
+        == "cors_origin_rejected"
+    )
+    assert (
+        denied_simple_request.json()["request_id"]
+        == denied_simple_request.headers["x-request-id"]
+    )
+    assert "access-control-allow-origin" not in denied_simple_request.headers
+
+
+def test_cors_preserves_same_origin_reverse_proxy_requests() -> None:
+    cors_app = StructuredCORSMiddleware(
+        _rate_limit_test_app,
+        allow_origins=["https://separate-frontend.example"],
+        allow_methods=["POST"],
+    )
+    same_origin_client = TestClient(
+        cors_app,
+        base_url="http://portfolio.example:8080",
+    )
+    try:
+        response = same_origin_client.post(
+            "/api/test",
+            headers={"Origin": "http://portfolio.example:8080"},
+        )
+    finally:
+        same_origin_client.close()
+
+    assert response.status_code == 200
+    assert "access-control-allow-origin" not in response.headers
 
 
 class _RollbackOnlySession:
